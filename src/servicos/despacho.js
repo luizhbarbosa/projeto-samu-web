@@ -144,3 +144,121 @@ export function despacharOcorrencia(db, ocorrenciaId) {
     throw falha;
   }
 }
+
+function obterAtendimento(db, atendimentoId) {
+  const id = Number(atendimentoId);
+  if (!Number.isInteger(id) || id <= 0) throw erro(400, 'ID de atendimento inválido.');
+  const atendimento = db.prepare(
+    `SELECT at.id, at.ocorrencia_id, at.ambulancia_id, at.hospital_id,
+            o.cidade_id, o.lat AS ocorrencia_lat, o.lon AS ocorrencia_lon, o.estado AS ocorrencia_estado,
+            a.estado AS ambulancia_estado, a.lat AS ambulancia_lat, a.lon AS ambulancia_lon,
+            b.lat AS base_lat, b.lon AS base_lon,
+            h.lat AS hospital_lat, h.lon AS hospital_lon
+     FROM atendimento at
+     JOIN ocorrencia o ON o.id = at.ocorrencia_id
+     JOIN ambulancia a ON a.id = at.ambulancia_id
+     JOIN base b ON b.id = a.base_id
+     LEFT JOIN hospital h ON h.id = at.hospital_id
+     WHERE at.id = ?`,
+  ).get(id);
+  if (!atendimento) throw erro(404, 'Atendimento não encontrado.');
+  return atendimento;
+}
+
+export function avancarAtendimento(db, atendimentoId) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const atendimento = obterAtendimento(db, atendimentoId);
+    if (atendimento.ocorrencia_estado === 'despachada') {
+      db.prepare("UPDATE ocorrencia SET estado = 'no_local' WHERE id = ?").run(atendimento.ocorrencia_id);
+      db.prepare('UPDATE ambulancia SET lat = ?, lon = ? WHERE id = ?').run(
+        atendimento.ocorrencia_lat, atendimento.ocorrencia_lon, atendimento.ambulancia_id,
+      );
+      db.exec('COMMIT');
+      return { atendimento_id: atendimento.id, ocorrencia_id: atendimento.ocorrencia_id, ambulancia_id: atendimento.ambulancia_id, estado: 'no_local' };
+    }
+
+    if (atendimento.ocorrencia_estado === 'no_local') {
+      let hospital = atendimento.hospital_id
+        ? { hospital: db.prepare('SELECT id, nome, lat, lon FROM hospital WHERE id = ?').get(atendimento.hospital_id) }
+        : escolherHospital(db, {
+          cidade_id: atendimento.cidade_id,
+          lat: atendimento.ocorrencia_lat,
+          lon: atendimento.ocorrencia_lon,
+        });
+      if (!hospital?.hospital) throw erro(409, 'Não há hospital elegível com vaga e rota disponível.');
+      let rotaHospital;
+      try {
+        rotaHospital = calcularRota(
+          db,
+          atendimento.cidade_id,
+          { lat: atendimento.ocorrencia_lat, lon: atendimento.ocorrencia_lon },
+          { lat: hospital.hospital.lat, lon: hospital.hospital.lon },
+        );
+      } catch (falha) {
+        if (falha?.status === 422) throw erro(409, 'Não há hospital elegível com vaga e rota disponível.');
+        throw falha;
+      }
+      db.prepare(
+        `UPDATE atendimento SET hospital_id = ?, rota_hospital = ?, seg_hospital = ? WHERE id = ?`,
+      ).run(hospital.hospital.id, JSON.stringify(rotaHospital.pontos), rotaHospital.segundos, atendimento.id);
+      db.prepare("UPDATE ocorrencia SET estado = 'em_transporte' WHERE id = ?").run(atendimento.ocorrencia_id);
+      db.prepare('UPDATE ambulancia SET lat = ?, lon = ? WHERE id = ?').run(
+        hospital.hospital.lat, hospital.hospital.lon, atendimento.ambulancia_id,
+      );
+      db.exec('COMMIT');
+      return {
+        atendimento_id: atendimento.id,
+        ocorrencia_id: atendimento.ocorrencia_id,
+        ambulancia_id: atendimento.ambulancia_id,
+        estado: 'em_transporte',
+        hospital_id: hospital.hospital.id,
+        rota: rotaHospital.pontos,
+        segundos: rotaHospital.segundos,
+      };
+    }
+
+    if (atendimento.ocorrencia_estado === 'em_transporte') {
+      if (atendimento.ambulancia_estado !== 'atendendo') throw erro(409, 'Ambulância não está atendendo.');
+      const origem = atendimento.hospital_lat === null
+        ? { lat: atendimento.ambulancia_lat, lon: atendimento.ambulancia_lon }
+        : { lat: atendimento.hospital_lat, lon: atendimento.hospital_lon };
+      const retorno = calcularRota(
+        db,
+        atendimento.cidade_id,
+        origem,
+        { lat: atendimento.base_lat, lon: atendimento.base_lon },
+      );
+      db.prepare("UPDATE ocorrencia SET estado = 'concluida' WHERE id = ?").run(atendimento.ocorrencia_id);
+      db.prepare("UPDATE ambulancia SET estado = 'retornando' WHERE id = ? AND estado = 'atendendo'").run(atendimento.ambulancia_id);
+      db.exec('COMMIT');
+      return {
+        atendimento_id: atendimento.id,
+        ocorrencia_id: atendimento.ocorrencia_id,
+        ambulancia_id: atendimento.ambulancia_id,
+        estado: 'concluida',
+        rota_retorno: retorno.pontos,
+        seg_retorno: retorno.segundos,
+      };
+    }
+
+    throw erro(409, 'Transição de estado inválida.');
+  } catch (falha) {
+    db.exec('ROLLBACK');
+    throw falha;
+  }
+}
+
+export function ambulanciaChegou(db, ambulanciaId) {
+  const id = Number(ambulanciaId);
+  if (!Number.isInteger(id) || id <= 0) throw erro(400, 'ID de ambulância inválido.');
+  const alteracao = db.prepare(
+    `UPDATE ambulancia
+     SET estado = 'disponivel',
+         lat = (SELECT lat FROM base WHERE id = ambulancia.base_id),
+         lon = (SELECT lon FROM base WHERE id = ambulancia.base_id)
+     WHERE id = ? AND estado = 'retornando'`,
+  ).run(id);
+  if (alteracao.changes !== 1) throw erro(409, 'Ambulância não está retornando.');
+  return db.prepare('SELECT id, base_id, estado, lat, lon FROM ambulancia WHERE id = ?').get(id);
+}

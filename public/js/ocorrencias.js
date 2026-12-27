@@ -1,4 +1,5 @@
 import { mapa } from './mapa.js';
+import { continuarAtendimento, iniciarAnimacaoAtendimento } from './animacao.js';
 
 const btnModo = document.querySelector('#btn-modo-ocorrencia');
 const form = document.querySelector('#form-ocorrencia');
@@ -41,6 +42,23 @@ function renderizar(ocorrencias) {
       detalhe.textContent = ocorrencia.descricao;
       item.append(detalhe);
     }
+    if (['registrada', 'pendente'].includes(ocorrencia.estado)) {
+      const despachar = document.createElement('button');
+      despachar.type = 'button';
+      despachar.className = 'acao-ocorrencia';
+      despachar.dataset.acao = 'despachar';
+      despachar.dataset.id = String(ocorrencia.id);
+      despachar.textContent = 'Despachar';
+      item.append(despachar);
+    } else if (ocorrencia.estado === 'no_local' && ocorrencia.atendimento_id) {
+      const tentar = document.createElement('button');
+      tentar.type = 'button';
+      tentar.className = 'acao-ocorrencia';
+      tentar.dataset.acao = 'continuar';
+      tentar.dataset.id = String(ocorrencia.atendimento_id);
+      tentar.textContent = 'Tentar hospital';
+      item.append(tentar);
+    }
     lista.append(item);
 
     const popup = document.createElement('div');
@@ -66,6 +84,59 @@ async function carregar(cidadeId) {
     exibirStatus('Não foi possível carregar as ocorrências.');
   }
 }
+
+function atualizarDuranteAtendimento(estado) {
+  const rotulo = {
+    no_local: 'Ambulância no local.',
+    em_transporte: 'Paciente em transporte ao hospital.',
+    concluida: 'Atendimento concluído; ambulância retornando à base.',
+    disponivel: 'Ambulância disponível na base.',
+  };
+  exibirStatus(rotulo[estado] || 'Atendimento em andamento.');
+}
+
+async function despachar(id, botao) {
+  botao.disabled = true;
+  try {
+    const resposta = await fetch(`/api/ocorrencias/${id}/despachar`, { method: 'POST' });
+    const dados = await resposta.json().catch(() => null);
+    if (!resposta.ok) throw new Error(dados?.erro || 'Não foi possível despachar.');
+    if (dados.estado === 'pendente') {
+      exibirStatus('Ocorrência pendente: não há ambulância disponível.');
+      await carregar(cidadeAtualId);
+      return;
+    }
+    if (dados.aviso) exibirStatus(dados.aviso);
+    document.dispatchEvent(new CustomEvent('ambulanciasAtualizadas'));
+    await iniciarAnimacaoAtendimento(dados, atualizarDuranteAtendimento);
+    await carregar(cidadeAtualId);
+  } catch (falha) {
+    exibirStatus(falha.message || 'Falha no atendimento.');
+    await carregar(cidadeAtualId);
+  } finally {
+    botao.disabled = false;
+  }
+}
+
+async function tentarContinuar(id, botao) {
+  botao.disabled = true;
+  try {
+    await continuarAtendimento(id, atualizarDuranteAtendimento);
+    await carregar(cidadeAtualId);
+  } catch (falha) {
+    exibirStatus(falha.message || 'Não foi possível continuar o atendimento.');
+    await carregar(cidadeAtualId);
+  } finally {
+    botao.disabled = false;
+  }
+}
+
+lista.addEventListener('click', (evento) => {
+  const botao = evento.target.closest('button[data-acao]');
+  if (!botao) return;
+  if (botao.dataset.acao === 'despachar') void despachar(botao.dataset.id, botao);
+  if (botao.dataset.acao === 'continuar') void tentarContinuar(botao.dataset.id, botao);
+});
 
 btnModo.addEventListener('click', () => {
   const ligado = btnModo.getAttribute('aria-pressed') !== 'true';

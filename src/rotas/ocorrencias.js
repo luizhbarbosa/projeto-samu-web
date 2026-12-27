@@ -1,5 +1,10 @@
 import { Router } from 'express';
-import { despacharOcorrencia, sugerirAmbulancia } from '../servicos/despacho.js';
+import {
+  avancarAtendimento,
+  ambulanciaChegou,
+  despacharOcorrencia,
+  sugerirAmbulancia,
+} from '../servicos/despacho.js';
 
 function inteiroPositivo(valor) {
   const numero = Number(valor);
@@ -37,8 +42,9 @@ export function criarRotasOcorrencias(dbOuGetter) {
     const cidade = obterCidade(db, req.params.id, res);
     if (!cidade) return;
     const ocorrencias = db.prepare(
-      `SELECT id, cidade_id, lat, lon, urgencia, descricao, estado, criada_em
-       FROM ocorrencia WHERE cidade_id = ? ORDER BY criada_em DESC, id DESC`,
+      `SELECT o.id, o.cidade_id, o.lat, o.lon, o.urgencia, o.descricao, o.estado, o.criada_em,
+              (SELECT at.id FROM atendimento at WHERE at.ocorrencia_id = o.id ORDER BY at.id DESC LIMIT 1) AS atendimento_id
+       FROM ocorrencia o WHERE o.cidade_id = ? ORDER BY o.criada_em DESC, o.id DESC`,
     ).all(cidade.id);
     return res.json(ocorrencias);
   });
@@ -80,6 +86,24 @@ export function criarRotasOcorrencias(dbOuGetter) {
   router.post('/ocorrencias/:id/despachar', (req, res) => {
     try {
       return res.json(despacharOcorrencia(obterDb(), req.params.id));
+    } catch (falha) {
+      if (falha?.status) return res.status(falha.status).json({ erro: falha.message });
+      throw falha;
+    }
+  });
+
+  router.post('/atendimentos/:id/avancar', (req, res) => {
+    try {
+      return res.json(avancarAtendimento(obterDb(), req.params.id));
+    } catch (falha) {
+      if (falha?.status) return res.status(falha.status).json({ erro: falha.message });
+      throw falha;
+    }
+  });
+
+  router.post('/ambulancias/:id/chegou', (req, res) => {
+    try {
+      return res.json(ambulanciaChegou(obterDb(), req.params.id));
     } catch (falha) {
       if (falha?.status) return res.status(falha.status).json({ erro: falha.message });
       throw falha;

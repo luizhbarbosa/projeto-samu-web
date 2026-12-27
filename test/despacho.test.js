@@ -1,7 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { abrirBanco } from '../src/db.js';
-import { despacharOcorrencia, sugerirAmbulancia } from '../src/servicos/despacho.js';
+import {
+  avancarAtendimento,
+  ambulanciaChegou,
+  despacharOcorrencia,
+  sugerirAmbulancia,
+} from '../src/servicos/despacho.js';
 
 function preparar(db, { alvoLong = 0.02 } = {}) {
   const cidadeId = Number(db.prepare(
@@ -116,6 +121,49 @@ test('sem hospital elegível, despacho segue sem destino e inclui aviso', () => 
     const atendimento = db.prepare('SELECT hospital_id, rota_hospital FROM atendimento').get();
     assert.equal(atendimento.hospital_id, null);
     assert.equal(atendimento.rota_hospital, null);
+  } finally {
+    db.close();
+  }
+});
+
+test('avança o atendimento até concluir e liberar a ambulância na base', () => {
+  const db = abrirBanco(':memory:');
+  try {
+    const { cidadeId, ocorrenciaId } = preparar(db);
+    db.prepare(
+      'INSERT INTO hospital (cidade_id, nome, lat, lon, capacidade, ocupacao) VALUES (?, ?, ?, ?, ?, ?)',
+    ).run(cidadeId, 'Hospital de teste', 0, 0.02, 1, 0);
+    const despacho = despacharOcorrencia(db, ocorrenciaId);
+
+    const chegada = avancarAtendimento(db, despacho.atendimento_id);
+    assert.equal(chegada.estado, 'no_local');
+    assert.equal(db.prepare('SELECT lat, lon FROM ambulancia WHERE id = ?').get(despacho.ambulancia_id).lon, 0.02);
+
+    const transporte = avancarAtendimento(db, despacho.atendimento_id);
+    assert.equal(transporte.estado, 'em_transporte');
+    assert.equal(transporte.hospital_id, despacho.hospital_id);
+    assert.ok(transporte.rota.length);
+
+    const concluido = avancarAtendimento(db, despacho.atendimento_id);
+    assert.equal(concluido.estado, 'concluida');
+    assert.ok(concluido.rota_retorno.length);
+    assert.equal(db.prepare('SELECT estado FROM ambulancia WHERE id = ?').get(despacho.ambulancia_id).estado, 'retornando');
+    assert.equal(ambulanciaChegou(db, despacho.ambulancia_id).estado, 'disponivel');
+    assert.equal(db.prepare('SELECT lat, lon FROM ambulancia WHERE id = ?').get(despacho.ambulancia_id).lon, 0);
+    assert.throws(() => avancarAtendimento(db, despacho.atendimento_id), { status: 409 });
+  } finally {
+    db.close();
+  }
+});
+
+test('avanço para transporte sem hospital elegível retorna 409 e mantém no_local', () => {
+  const db = abrirBanco(':memory:');
+  try {
+    const { ocorrenciaId } = preparar(db);
+    const despacho = despacharOcorrencia(db, ocorrenciaId);
+    avancarAtendimento(db, despacho.atendimento_id);
+    assert.throws(() => avancarAtendimento(db, despacho.atendimento_id), { status: 409 });
+    assert.equal(db.prepare('SELECT estado FROM ocorrencia WHERE id = ?').get(ocorrenciaId).estado, 'no_local');
   } finally {
     db.close();
   }

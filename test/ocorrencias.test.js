@@ -24,7 +24,7 @@ test('registra e lista ocorrências por cidade', async () => {
 
     const resposta = await fetch(base);
     assert.equal(resposta.status, 200);
-    assert.deepEqual(await resposta.json(), [ocorrencia]);
+    assert.deepEqual(await resposta.json(), [{ ...ocorrencia, atendimento_id: null }]);
 
     const invalida = await fetch(base, {
       method: 'POST',

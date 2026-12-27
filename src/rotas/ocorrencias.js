@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { despacharOcorrencia, sugerirAmbulancia } from '../servicos/despacho.js';
 
 function inteiroPositivo(valor) {
   const numero = Number(valor);
@@ -65,6 +66,24 @@ export function criarRotasOcorrencias(dbOuGetter) {
        FROM ocorrencia WHERE id = ?`,
     ).get(info.lastInsertRowid);
     return res.status(201).json(ocorrencia);
+  });
+
+  router.post('/ocorrencias/:id/sugerir', (req, res) => {
+    try {
+      return res.json({ sugestao: sugerirAmbulancia(obterDb(), req.params.id) });
+    } catch (falha) {
+      if (falha?.status) return res.status(falha.status).json({ erro: falha.message });
+      throw falha;
+    }
+  });
+
+  router.post('/ocorrencias/:id/despachar', (req, res) => {
+    try {
+      return res.json(despacharOcorrencia(obterDb(), req.params.id));
+    } catch (falha) {
+      if (falha?.status) return res.status(falha.status).json({ erro: falha.message });
+      throw falha;
+    }
   });
 
   return router;

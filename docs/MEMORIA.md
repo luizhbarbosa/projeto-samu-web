@@ -1,7 +1,7 @@
 # Memória (máximo de 20 linhas; sem senhas ou dados pessoais)
 
 ## Estado
-Prontos: servidor, schema, mapa, grafo, cidades, locais, importação OSM, rota e ambulâncias. Próxima: T13.
+Prontos: servidor, schema, mapa, grafo, cidades, locais, importação OSM, rota, ambulâncias, ocorrências e despacho com hospital. Próxima: T16.
 
 ## Decisões
 - Rotas calculadas no próprio sistema, para bloquear e congestionar vias.

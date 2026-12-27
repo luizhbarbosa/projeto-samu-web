@@ -13,8 +13,8 @@
 - [x] T11 Rota no mapa
 - [x] T12 Ambulâncias
 - [x] T13 Ocorrência
-- [ ] T14 Escolher ambulância
-- [ ] T15 Escolher hospital
+- [x] T14 Escolher ambulância
+- [x] T15 Escolher hospital
 - [ ] T16 Estados e animação
 - [ ] T17 Vagas
 - [ ] T18 Estado das vias

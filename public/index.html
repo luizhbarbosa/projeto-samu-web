@@ -50,6 +50,18 @@
     <button id="btn-modo-rota" type="button" aria-pressed="false">Modo Rota: desligado</button>
     <p id="status-rota" role="status" aria-live="polite"></p>
   </section>
+  <section aria-label="Estado das vias">
+    <button id="btn-modo-vias" type="button" aria-pressed="false">Editar via: desligado</button>
+    <div id="editor-via" hidden>
+      <p id="trecho-selecionado"></p>
+      <div class="opcoes-via">
+        <button type="button" data-estado-via="livre">Livre</button>
+        <button type="button" data-estado-via="congestionado">Congestionada</button>
+        <button type="button" data-estado-via="bloqueado">Bloqueada</button>
+      </div>
+    </div>
+    <p id="status-vias" role="status" aria-live="polite"></p>
+  </section>
   <section aria-label="Ocorrências">
     <button id="btn-modo-ocorrencia" type="button" aria-pressed="false">Registrar ocorrência: desligado</button>
     <form id="form-ocorrencia" hidden>
@@ -76,4 +88,5 @@
 <script type="module" src="js/rota.js"></script>
 <script type="module" src="js/ambulancias.js"></script>
 <script type="module" src="js/ocorrencias.js"></script>
+<script type="module" src="js/vias.js"></script>
 </html>

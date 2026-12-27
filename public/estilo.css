@@ -17,6 +17,10 @@ body { margin: 0; height: 100vh; display: flex; font-family: system-ui, sans-ser
 #coords-local, #status-local, #status-rota { font-size: 0.85rem; margin: 0.35rem 0; }
 #btn-modo-rota { width: 100%; padding: 0.45rem 0.6rem; cursor: pointer; }
 #btn-modo-ocorrencia, #form-ocorrencia select, #form-ocorrencia textarea, #form-ocorrencia button { width: 100%; padding: 0.4rem 0.5rem; box-sizing: border-box; }
+#btn-modo-vias { width: 100%; padding: 0.45rem 0.6rem; cursor: pointer; }
+#status-vias, #trecho-selecionado { font-size: 0.85rem; margin: 0.35rem 0; }
+.opcoes-via { display: grid; grid-template-columns: 1fr; gap: 0.25rem; }
+.opcoes-via button { padding: 0.4rem 0.5rem; cursor: pointer; }
 #coords-ocorrencia, #status-ocorrencia { font-size: 0.85rem; margin: 0.35rem 0; }
 #lista-ocorrencias { padding-left: 1.2rem; font-size: 0.85rem; }
 #lista-ocorrencias p { margin: 0.2rem 0 0.5rem; overflow-wrap: anywhere; }

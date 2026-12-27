@@ -17,7 +17,7 @@
 - [x] T15 Escolher hospital
 - [x] T16 Estados e animação
 - [x] T17 Vagas
-- [ ] T18 Estado das vias
+- [x] T18 Estado das vias
 - [ ] T19 Recalcular rota
 - [ ] T20 Fila de ocorrências
 - [ ] T21 Editar e remover

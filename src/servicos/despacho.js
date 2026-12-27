@@ -1,9 +1,13 @@
-import { calcularRota } from './roteamento.js';
+import { calcularRota, calcularRotaEntreNos } from './roteamento.js';
 
 function erro(status, mensagem) {
   const falha = new Error(mensagem);
   falha.status = status;
   return falha;
+}
+
+function pontosComIds(rota) {
+  return rota.pontos.map((ponto, indice) => ({ id: rota.nos[indice], ...ponto }));
 }
 
 function obterOcorrencia(db, ocorrenciaId) {
@@ -90,7 +94,7 @@ export function sugerirAmbulancia(db, ocorrenciaId) {
   return {
     ambulancia_id: candidato.ambulancia.id,
     base_id: candidato.ambulancia.base_id,
-    rota_ida: candidato.rota.pontos,
+    rota_ida: pontosComIds(candidato.rota),
     seg_ida: candidato.rota.segundos,
     metros: candidato.rota.metros,
   };
@@ -126,8 +130,8 @@ export function despacharOcorrencia(db, ocorrenciaId) {
       ocorrencia.id,
       candidato.ambulancia.id,
       destino?.hospital.id ?? null,
-      JSON.stringify(candidato.rota.pontos),
-      destino ? JSON.stringify(destino.rota.pontos) : null,
+      JSON.stringify(pontosComIds(candidato.rota)),
+      destino ? JSON.stringify(pontosComIds(destino.rota)) : null,
       candidato.rota.segundos,
       destino?.rota.segundos ?? null,
     );
@@ -139,9 +143,9 @@ export function despacharOcorrencia(db, ocorrenciaId) {
       ocorrencia_id: ocorrencia.id,
       ambulancia_id: candidato.ambulancia.id,
       hospital_id: destino?.hospital.id ?? null,
-      rota_ida: candidato.rota.pontos,
+      rota_ida: pontosComIds(candidato.rota),
       seg_ida: candidato.rota.segundos,
-      rota_hospital: destino?.rota.pontos ?? null,
+      rota_hospital: destino ? pontosComIds(destino.rota) : null,
       seg_hospital: destino?.rota.segundos ?? null,
       metros: candidato.rota.metros,
       aviso: destino ? null : 'Nenhum hospital elegível com vaga e rota disponível.',
@@ -208,7 +212,7 @@ export function avancarAtendimento(db, atendimentoId) {
       }
       db.prepare(
         `UPDATE atendimento SET hospital_id = ?, rota_hospital = ?, seg_hospital = ? WHERE id = ?`,
-      ).run(hospital.hospital.id, JSON.stringify(rotaHospital.pontos), rotaHospital.segundos, atendimento.id);
+      ).run(hospital.hospital.id, JSON.stringify(pontosComIds(rotaHospital)), rotaHospital.segundos, atendimento.id);
       db.prepare("UPDATE ocorrencia SET estado = 'em_transporte' WHERE id = ?").run(atendimento.ocorrencia_id);
       db.prepare('UPDATE ambulancia SET lat = ?, lon = ? WHERE id = ?').run(
         hospital.hospital.lat, hospital.hospital.lon, atendimento.ambulancia_id,
@@ -220,7 +224,7 @@ export function avancarAtendimento(db, atendimentoId) {
         ambulancia_id: atendimento.ambulancia_id,
         estado: 'em_transporte',
         hospital_id: hospital.hospital.id,
-        rota: rotaHospital.pontos,
+        rota: pontosComIds(rotaHospital),
         segundos: rotaHospital.segundos,
       };
     }
@@ -244,7 +248,9 @@ export function avancarAtendimento(db, atendimentoId) {
         ocorrencia_id: atendimento.ocorrencia_id,
         ambulancia_id: atendimento.ambulancia_id,
         estado: 'concluida',
-        rota_retorno: retorno.pontos,
+        cidade_id: atendimento.cidade_id,
+        base: { lat: atendimento.base_lat, lon: atendimento.base_lon },
+        rota_retorno: pontosComIds(retorno),
         seg_retorno: retorno.segundos,
       };
     }
@@ -254,6 +260,51 @@ export function avancarAtendimento(db, atendimentoId) {
     db.exec('ROLLBACK');
     throw falha;
   }
+}
+
+export function recalcularAtendimento(db, atendimentoId, noAtual) {
+  const id = Number(atendimentoId);
+  const origem = Number(noAtual);
+  if (!Number.isInteger(id) || id <= 0) throw erro(400, 'ID de atendimento inválido.');
+  if (!Number.isInteger(origem) || origem <= 0) throw erro(400, 'Nó atual inválido.');
+  const atendimento = obterAtendimento(db, id);
+  if (!['despachada', 'em_transporte'].includes(atendimento.ocorrencia_estado)) {
+    throw erro(409, 'Atendimento não está em uma rota ativa.');
+  }
+  if (!db.prepare('SELECT 1 AS existe FROM no WHERE cidade_id = ? AND id = ?').get(atendimento.cidade_id, origem)) {
+    throw erro(400, 'Nó atual inválido.');
+  }
+  const ida = atendimento.ocorrencia_estado === 'despachada';
+  const anterior = db.prepare('SELECT rota_ida, rota_hospital FROM atendimento WHERE id = ?').get(id);
+  const rotaAntiga = JSON.parse(ida ? anterior.rota_ida : anterior.rota_hospital || '[]');
+  const destino = rotaAntiga.at(-1)?.id;
+  if (!Number.isInteger(destino)) throw erro(422, 'Sem rota alternativa.');
+  const rota = calcularRotaEntreNos(db, atendimento.cidade_id, origem, destino);
+  if (!rota) throw erro(422, 'Sem rota alternativa.');
+  let rotaHospital = null;
+  if (ida && atendimento.hospital_id !== null) {
+    try {
+      rotaHospital = calcularRota(
+        db,
+        atendimento.cidade_id,
+        { lat: atendimento.ocorrencia_lat, lon: atendimento.ocorrencia_lon },
+        { lat: atendimento.hospital_lat, lon: atendimento.hospital_lon },
+      );
+    } catch (falha) {
+      if (falha?.status === 422) throw erro(422, 'Sem rota alternativa.');
+      throw falha;
+    }
+  }
+  if (ida) {
+    db.prepare('UPDATE atendimento SET rota_ida = ?, seg_ida = ?, rota_hospital = ?, seg_hospital = ? WHERE id = ?')
+      .run(JSON.stringify(pontosComIds(rota)), rota.segundos, rotaHospital ? JSON.stringify(pontosComIds(rotaHospital)) : null,
+        rotaHospital?.segundos ?? null, id);
+  } else {
+    db.prepare('UPDATE atendimento SET rota_hospital = ?, seg_hospital = ? WHERE id = ?')
+      .run(JSON.stringify(pontosComIds(rota)), rota.segundos, id);
+  }
+  return { atendimento_id: id, fase: ida ? 'ida' : 'transporte', rota: pontosComIds(rota), segundos: rota.segundos,
+    rota_hospital: rotaHospital ? pontosComIds(rotaHospital) : null, seg_hospital: rotaHospital?.segundos ?? null };
 }
 
 export function ambulanciaChegou(db, ambulanciaId) {
@@ -321,7 +372,7 @@ export function cancelarOcorrencia(db, ocorrenciaId, pontoAtual = null) {
       ocorrencia_id: ocorrencia.id,
       estado: 'cancelada',
       ambulancia_id: retorno ? db.prepare('SELECT ambulancia_id FROM atendimento WHERE ocorrencia_id = ? ORDER BY id DESC LIMIT 1').get(ocorrencia.id).ambulancia_id : null,
-      rota_retorno: retorno?.pontos ?? null,
+      rota_retorno: retorno ? pontosComIds(retorno) : null,
       seg_retorno: retorno?.segundos ?? null,
     };
   } catch (falha) {

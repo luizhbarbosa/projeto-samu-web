@@ -4,6 +4,7 @@ import {
   ambulanciaChegou,
   cancelarOcorrencia,
   despacharOcorrencia,
+  recalcularAtendimento,
   sugerirAmbulancia,
 } from '../servicos/despacho.js';
 
@@ -106,6 +107,19 @@ export function criarRotasOcorrencias(dbOuGetter) {
   router.post('/atendimentos/:id/avancar', (req, res) => {
     try {
       return res.json(avancarAtendimento(obterDb(), req.params.id));
+    } catch (falha) {
+      if (falha?.status) return res.status(falha.status).json({ erro: falha.message });
+      throw falha;
+    }
+  });
+
+  router.post('/atendimentos/:id/recalcular', (req, res) => {
+    const noAtual = Number(req.body?.noAtual);
+    if (!Number.isInteger(noAtual) || noAtual <= 0) {
+      return res.status(400).json({ erro: 'Nó atual inválido.' });
+    }
+    try {
+      return res.json(recalcularAtendimento(obterDb(), req.params.id, noAtual));
     } catch (falha) {
       if (falha?.status) return res.status(falha.status).json({ erro: falha.message });
       throw falha;

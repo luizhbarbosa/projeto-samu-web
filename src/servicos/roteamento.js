@@ -67,7 +67,24 @@ export function calcularRota(db, cidadeId, de, para) {
   });
 
   return {
+    nos: resultado.nos,
     pontos,
+    segundos: resultado.segundos,
+    metros: resultado.metros,
+  };
+}
+
+export function calcularRotaEntreNos(db, cidadeId, de, para) {
+  const { grafo, permitidos } = obterGrafo(db, cidadeId);
+  if (!permitidos.has(Number(de)) || !permitidos.has(Number(para))) return null;
+  const resultado = aEstrela(grafo, Number(de), Number(para));
+  if (!resultado) return null;
+  return {
+    nos: resultado.nos,
+    pontos: resultado.nos.map((id) => {
+      const no = grafo.nos.get(id);
+      return { id, lat: no.lat, lon: no.lon };
+    }),
     segundos: resultado.segundos,
     metros: resultado.metros,
   };

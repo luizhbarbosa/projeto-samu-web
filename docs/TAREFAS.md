@@ -18,7 +18,7 @@
 - [x] T16 Estados e animação
 - [x] T17 Vagas
 - [x] T18 Estado das vias
-- [ ] T19 Recalcular rota
+- [x] T19 Recalcular rota
 - [ ] T20 Fila de ocorrências
 - [ ] T21 Editar e remover
 - [ ] T22 Troca de cidade

@@ -102,7 +102,11 @@ async function carregar(cidadeId) {
   }
 }
 
-function atualizarDuranteAtendimento(estado) {
+function atualizarDuranteAtendimento(estado, mensagem) {
+  if (estado === 'erro') {
+    exibirStatus(mensagem || 'Sem rota alternativa. Animação interrompida.');
+    return;
+  }
   const rotulo = {
     no_local: 'Ambulância no local.',
     em_transporte: 'Paciente em transporte ao hospital.',

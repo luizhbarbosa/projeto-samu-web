@@ -1,4 +1,5 @@
 import { mapa } from './mapa.js';
+import { recalcularAnimacoesAtivas } from './animacao.js';
 
 const botaoModo = document.querySelector('#btn-modo-vias');
 const status = document.querySelector('#status-vias');
@@ -112,6 +113,7 @@ editor.addEventListener('click', async (evento) => {
     editor.hidden = true;
     trechoSelecionado = null;
     await carregarAlterados(cidadeAtualId);
+    await recalcularAnimacoesAtivas();
   } catch {
     mostrarStatus('Não foi possível conectar ao servidor.');
   } finally {

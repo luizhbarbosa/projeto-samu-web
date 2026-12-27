@@ -11,8 +11,8 @@
 - [x] T09 A*
 - [x] T10 Ponto na malha
 - [x] T11 Rota no mapa
-- [ ] T12 Ambulâncias
-- [ ] T13 Ocorrência
+- [x] T12 Ambulâncias
+- [x] T13 Ocorrência
 - [ ] T14 Escolher ambulância
 - [ ] T15 Escolher hospital
 - [ ] T16 Estados e animação

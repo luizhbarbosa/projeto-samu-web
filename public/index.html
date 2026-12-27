@@ -50,6 +50,23 @@
     <button id="btn-modo-rota" type="button" aria-pressed="false">Modo Rota: desligado</button>
     <p id="status-rota" role="status" aria-live="polite"></p>
   </section>
+  <section aria-label="Ocorrências">
+    <button id="btn-modo-ocorrencia" type="button" aria-pressed="false">Registrar ocorrência: desligado</button>
+    <form id="form-ocorrencia" hidden>
+      <p id="coords-ocorrencia"></p>
+      <label for="urgencia-ocorrencia">Urgência</label>
+      <select id="urgencia-ocorrencia">
+        <option value="alta">Alta</option>
+        <option value="media">Média</option>
+        <option value="baixa">Baixa</option>
+      </select>
+      <label for="descricao-ocorrencia">Descrição (sem dados pessoais)</label>
+      <textarea id="descricao-ocorrencia" rows="3"></textarea>
+      <button type="submit">Registrar</button>
+    </form>
+    <p id="status-ocorrencia" role="status" aria-live="polite"></p>
+    <ul id="lista-ocorrencias"></ul>
+  </section>
 </aside>
 <main id="mapa"></main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -57,4 +74,6 @@
 <script type="module" src="js/cidades.js"></script>
 <script type="module" src="js/locais.js"></script>
 <script type="module" src="js/rota.js"></script>
+<script type="module" src="js/ambulancias.js"></script>
+<script type="module" src="js/ocorrencias.js"></script>
 </html>

@@ -1,0 +1,71 @@
+import { Router } from 'express';
+
+function inteiroPositivo(valor) {
+  const numero = Number(valor);
+  return Number.isInteger(numero) && numero > 0 ? numero : null;
+}
+
+function coordenadasValidas(lat, lon) {
+  const latitude = Number(lat);
+  const longitude = Number(lon);
+  if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) return null;
+  if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) return null;
+  return { lat: latitude, lon: longitude };
+}
+
+export function criarRotasOcorrencias(dbOuGetter) {
+  const obterDb = typeof dbOuGetter === 'function' ? dbOuGetter : () => dbOuGetter;
+  const router = Router();
+
+  function obterCidade(db, idParam, res) {
+    const id = inteiroPositivo(idParam);
+    if (!id) {
+      res.status(400).json({ erro: 'ID de cidade inválido.' });
+      return null;
+    }
+    const cidade = db.prepare('SELECT id FROM cidade WHERE id = ?').get(id);
+    if (!cidade) {
+      res.status(404).json({ erro: 'Cidade não encontrada.' });
+      return null;
+    }
+    return cidade;
+  }
+
+  router.get('/cidades/:id/ocorrencias', (req, res) => {
+    const db = obterDb();
+    const cidade = obterCidade(db, req.params.id, res);
+    if (!cidade) return;
+    const ocorrencias = db.prepare(
+      `SELECT id, cidade_id, lat, lon, urgencia, descricao, estado, criada_em
+       FROM ocorrencia WHERE cidade_id = ? ORDER BY criada_em DESC, id DESC`,
+    ).all(cidade.id);
+    return res.json(ocorrencias);
+  });
+
+  router.post('/cidades/:id/ocorrencias', (req, res) => {
+    const db = obterDb();
+    const cidade = obterCidade(db, req.params.id, res);
+    if (!cidade) return;
+    const corpo = req.body ?? {};
+    const coords = coordenadasValidas(corpo.lat, corpo.lon);
+    if (!coords) return res.status(400).json({ erro: 'Coordenadas inválidas.' });
+    if (!['alta', 'media', 'baixa'].includes(corpo.urgencia)) {
+      return res.status(400).json({ erro: 'Urgência inválida.' });
+    }
+    if (corpo.descricao !== undefined && typeof corpo.descricao !== 'string') {
+      return res.status(400).json({ erro: 'Descrição inválida.' });
+    }
+    const descricao = typeof corpo.descricao === 'string' ? corpo.descricao.trim() : '';
+    const info = db.prepare(
+      `INSERT INTO ocorrencia (cidade_id, lat, lon, urgencia, descricao, estado)
+       VALUES (?, ?, ?, ?, ?, 'registrada')`,
+    ).run(cidade.id, coords.lat, coords.lon, corpo.urgencia, descricao || null);
+    const ocorrencia = db.prepare(
+      `SELECT id, cidade_id, lat, lon, urgencia, descricao, estado, criada_em
+       FROM ocorrencia WHERE id = ?`,
+    ).get(info.lastInsertRowid);
+    return res.status(201).json(ocorrencia);
+  });
+
+  return router;
+}

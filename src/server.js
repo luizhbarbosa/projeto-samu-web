@@ -5,6 +5,8 @@ import { criarRotasGeocodificacao } from './rotas/geocodificacao.js';
 import { criarRotasCidades } from './rotas/cidades.js';
 import { criarRotasLocais } from './rotas/locais.js';
 import { criarRotasRota } from './rotas/rota.js';
+import { criarRotasAmbulancias } from './rotas/ambulancias.js';
+import { criarRotasOcorrencias } from './rotas/ocorrencias.js';
 
 export function criarApp(dbOuGetter) {
   const app = express();
@@ -15,6 +17,8 @@ export function criarApp(dbOuGetter) {
   app.use('/api', criarRotasCidades(dbOuGetter));
   app.use('/api', criarRotasLocais(dbOuGetter));
   app.use('/api', criarRotasRota(dbOuGetter));
+  app.use('/api', criarRotasAmbulancias(dbOuGetter));
+  app.use('/api', criarRotasOcorrencias(dbOuGetter));
   return app;
 }
 

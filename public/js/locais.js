@@ -49,7 +49,35 @@ function criarPopupBase(base) {
   const el = document.createElement('div');
   const titulo = document.createElement('strong');
   titulo.textContent = `Base: ${base.nome}`;
-  el.append(titulo);
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.textContent = 'Adicionar ambulância';
+  btn.style.display = 'block';
+  btn.style.marginTop = '0.35rem';
+
+  const msg = document.createElement('p');
+  msg.className = 'msg-popup';
+
+  btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    try {
+      const resposta = await fetch(`/api/bases/${base.id}/ambulancias`, { method: 'POST' });
+      const dados = await resposta.json().catch(() => null);
+      if (!resposta.ok) {
+        msg.textContent = dados?.erro || 'Erro ao adicionar ambulância.';
+        return;
+      }
+      msg.textContent = `Ambulância #${dados.id} criada.`;
+      document.dispatchEvent(new CustomEvent('ambulanciasAtualizadas'));
+    } catch {
+      msg.textContent = 'Não foi possível conectar ao servidor.';
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  el.append(titulo, btn, msg);
   return el;
 }
 

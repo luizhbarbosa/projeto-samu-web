@@ -3,14 +3,14 @@
 - [x] T01 Projeto base
 - [x] T02 Mapa
 - [x] T03 Buscar cidade
-- [ ] T04 Salvar cidades
-- [ ] T05 Bases e hospitais
-- [ ] T06 Importar ruas e hospitais
+- [x] T04 Salvar cidades
+- [x] T05 Bases e hospitais
+- [x] T06 Importar ruas e hospitais
 - [x] T07 Grafo
 - [x] T08 Dijkstra
 - [x] T09 A*
 - [x] T10 Ponto na malha
-- [ ] T11 Rota no mapa
+- [x] T11 Rota no mapa
 - [ ] T12 Ambulâncias
 - [ ] T13 Ocorrência
 - [ ] T14 Escolher ambulância

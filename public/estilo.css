@@ -1,11 +1,25 @@
 body { margin: 0; height: 100vh; display: flex; font-family: system-ui, sans-serif; }
 #painel { width: 280px; padding: 1rem; overflow-y: auto; box-sizing: border-box; }
 #mapa { flex: 1; min-height: 240px; }
-#form-cidade label { display: block; font-size: 0.9rem; font-weight: 600; margin-bottom: 0.25rem; }
+#painel section { margin-top: 0.75rem; }
+#painel label { display: block; font-size: 0.9rem; font-weight: 600; margin-bottom: 0.25rem; }
+#seletor-cidade { width: 100%; padding: 0.4rem 0.5rem; box-sizing: border-box; }
 .linha-busca { display: flex; gap: 0.5rem; }
 .linha-busca input { flex: 1; min-width: 0; padding: 0.4rem 0.5rem; }
 .linha-busca button { padding: 0.4rem 0.75rem; cursor: pointer; }
 #status-cidade { font-size: 0.85rem; margin: 0.5rem 0; min-height: 1.2em; }
 #resultados-cidade { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.35rem; }
-#resultados-cidade button { width: 100%; text-align: left; padding: 0.45rem 0.5rem; cursor: pointer; }
+#resultados-cidade li { display: flex; gap: 0.35rem; align-items: stretch; }
+.btn-cidade { flex: 1; text-align: left; padding: 0.45rem 0.5rem; cursor: pointer; }
+.btn-adicionar { padding: 0.45rem 0.6rem; cursor: pointer; white-space: nowrap; }
+#tipo-local, #form-local input { width: 100%; padding: 0.4rem 0.5rem; box-sizing: border-box; margin-bottom: 0.35rem; }
+#btn-salvar-local { width: 100%; padding: 0.45rem 0.6rem; cursor: pointer; }
+#coords-local, #status-local, #status-rota { font-size: 0.85rem; margin: 0.35rem 0; }
+#btn-modo-rota { width: 100%; padding: 0.45rem 0.6rem; cursor: pointer; }
+.icone-mapa { display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 13px; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
+.icone-base { background: #1d4ed8; border-radius: 50%; }
+.icone-hospital { background: #dc2626; border-radius: 4px; }
+.form-popup-hospital { display: flex; flex-direction: column; gap: 0.25rem; margin-top: 0.35rem; }
+.form-popup-hospital input { width: 120px; padding: 0.2rem 0.35rem; }
+.msg-popup { font-size: 0.8rem; margin: 0.2rem 0 0; }
 @media (max-width: 600px) { body { flex-direction: column; } #painel { width: auto; max-height: 40vh; } }

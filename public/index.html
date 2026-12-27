@@ -8,6 +8,15 @@
 <aside id="painel">
   <h1>SAMU Rotas</h1>
   <p>Simulação acadêmica. Emergência real: ligue 192.</p>
+  <section aria-label="Cidades salvas">
+    <label for="seletor-cidade">Cidade salva</label>
+    <div class="linha-busca">
+      <select id="seletor-cidade">
+        <option value="">Selecione uma cidade</option>
+      </select>
+      <button id="btn-importar-cidade" type="button">Importar</button>
+    </div>
+  </section>
   <section aria-label="Buscar cidade">
     <form id="form-cidade" autocomplete="off">
       <label for="busca-cidade">Buscar cidade</label>
@@ -19,9 +28,33 @@
     <p id="status-cidade" role="status" aria-live="polite"></p>
     <ul id="resultados-cidade"></ul>
   </section>
+  <section aria-label="Bases e hospitais">
+    <label for="tipo-local">Cadastrar no mapa</label>
+    <select id="tipo-local">
+      <option value="">Nenhum (navegar)</option>
+      <option value="base">Base</option>
+      <option value="hospital">Hospital</option>
+    </select>
+    <form id="form-local" hidden>
+      <p id="coords-local"></p>
+      <input id="nome-local" type="text" placeholder="Nome do local">
+      <div id="campos-hospital" hidden>
+        <input id="capacidade-hospital" type="number" min="0" step="1" placeholder="Capacidade (opcional)">
+        <input id="ocupacao-hospital" type="number" min="0" step="1" value="0" placeholder="Ocupação">
+      </div>
+      <button id="btn-salvar-local" type="submit">Salvar local</button>
+    </form>
+    <p id="status-local" role="status" aria-live="polite"></p>
+  </section>
+  <section aria-label="Testar rota">
+    <button id="btn-modo-rota" type="button" aria-pressed="false">Modo Rota: desligado</button>
+    <p id="status-rota" role="status" aria-live="polite"></p>
+  </section>
 </aside>
 <main id="mapa"></main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script type="module" src="js/mapa.js"></script>
 <script type="module" src="js/cidades.js"></script>
+<script type="module" src="js/locais.js"></script>
+<script type="module" src="js/rota.js"></script>
 </html>

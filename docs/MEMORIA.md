@@ -1,7 +1,7 @@
 # Memória (máximo de 20 linhas; sem senhas ou dados pessoais)
 
 ## Estado
-Prontos: servidor, schema, mapa, algoritmos de grafo e busca de cidade com testes. Próxima: T04.
+Prontos: servidor, schema, mapa, grafo, cidades, locais, importação OSM e rota no mapa com testes. Próxima: T12.
 
 ## Decisões
 - Rotas calculadas no próprio sistema, para bloquear e congestionar vias.

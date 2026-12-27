@@ -1,0 +1,52 @@
+{
+  "elements": [
+    { "type": "node", "id": 1, "lat": -22.9000, "lon": -47.0600 },
+    { "type": "node", "id": 2, "lat": -22.9010, "lon": -47.0600 },
+    { "type": "node", "id": 3, "lat": -22.9010, "lon": -47.0590 },
+    { "type": "node", "id": 4, "lat": -22.9020, "lon": -47.0590 },
+    { "type": "node", "id": 5, "lat": -22.9020, "lon": -47.0580 },
+    {
+      "type": "way",
+      "id": 100,
+      "nodes": [1, 2],
+      "tags": { "highway": "residential", "name": "Rua Dupla" }
+    },
+    {
+      "type": "way",
+      "id": 101,
+      "nodes": [2, 3],
+      "tags": { "highway": "primary", "oneway": "yes", "maxspeed": "60", "name": "Av. Única" }
+    },
+    {
+      "type": "way",
+      "id": 102,
+      "nodes": [3, 4],
+      "tags": { "highway": "secondary_link", "oneway": "-1", "name": "Acesso Inverso" }
+    },
+    {
+      "type": "way",
+      "id": 103,
+      "nodes": [4, 5],
+      "tags": { "highway": "service", "junction": "roundabout", "name": "Rotatória" }
+    },
+    {
+      "type": "way",
+      "id": 104,
+      "nodes": [1, 5],
+      "tags": { "highway": "footway", "name": "Calçada Ignorada" }
+    },
+    {
+      "type": "node",
+      "id": 200,
+      "lat": -22.9005,
+      "lon": -47.0595,
+      "tags": { "amenity": "hospital", "name": "Hospital Nó" }
+    },
+    {
+      "type": "way",
+      "id": 201,
+      "center": { "lat": -22.9015, "lon": -47.0585 },
+      "tags": { "amenity": "hospital", "name": "Hospital Way" }
+    }
+  ]
+}

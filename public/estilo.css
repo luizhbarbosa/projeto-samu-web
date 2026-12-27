@@ -1,0 +1,4 @@
+body { margin: 0; height: 100vh; display: flex; font-family: system-ui, sans-serif; }
+#painel { width: 280px; padding: 1rem; overflow-y: auto; }
+#mapa { flex: 1; }
+@media (max-width: 600px) { body { flex-direction: column; } #painel { width: auto; max-height: 40vh; } }

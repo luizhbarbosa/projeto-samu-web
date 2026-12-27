@@ -1,0 +1,29 @@
+# Tarefas (em ordem; detalhes em docs/tarefas/)
+
+- [x] T01 Projeto base
+- [x] T02 Mapa
+- [ ] T03 Buscar cidade
+- [ ] T04 Salvar cidades
+- [ ] T05 Bases e hospitais
+- [ ] T06 Importar ruas e hospitais
+- [x] T07 Grafo
+- [x] T08 Dijkstra
+- [x] T09 A*
+- [x] T10 Ponto na malha
+- [ ] T11 Rota no mapa
+- [ ] T12 Ambulâncias
+- [ ] T13 Ocorrência
+- [ ] T14 Escolher ambulância
+- [ ] T15 Escolher hospital
+- [ ] T16 Estados e animação
+- [ ] T17 Vagas
+- [ ] T18 Estado das vias
+- [ ] T19 Recalcular rota
+- [ ] T20 Fila de ocorrências
+- [ ] T21 Editar e remover
+- [ ] T22 Troca de cidade
+- [ ] T23 Teste com duas cidades
+- [ ] T24 Cobertura
+- [ ] T25 Histórico
+- [ ] T26 Desempenho e aviso
+- [ ] T27 Revisão e README

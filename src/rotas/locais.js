@@ -149,5 +149,25 @@ export function criarRotasLocais(dbOuGetter) {
     return res.json(atualizado);
   });
 
+  router.post('/hospitais/:id/liberar', (req, res) => {
+    const id = inteiroPositivo(req.params.id);
+    if (!id) return res.status(400).json({ erro: 'ID de hospital inválido.' });
+    const db = obterDb();
+    const hospital = db.prepare(
+      'SELECT id FROM hospital WHERE id = ?',
+    ).get(id);
+    if (!hospital) return res.status(404).json({ erro: 'Hospital não encontrado.' });
+    const alteracao = db.prepare(
+      'UPDATE hospital SET ocupacao = ocupacao - 1 WHERE id = ? AND ocupacao > 0',
+    ).run(id);
+    if (alteracao.changes !== 1) {
+      return res.status(409).json({ erro: 'Hospital não tem vaga ocupada para liberar.' });
+    }
+    const atualizado = db.prepare(
+      'SELECT id, cidade_id, nome, lat, lon, capacidade, ocupacao, osm_id FROM hospital WHERE id = ?',
+    ).get(id);
+    return res.json(atualizado);
+  });
+
   return router;
 }

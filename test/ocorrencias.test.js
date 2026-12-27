@@ -24,7 +24,7 @@ test('registra e lista ocorrências por cidade', async () => {
 
     const resposta = await fetch(base);
     assert.equal(resposta.status, 200);
-    assert.deepEqual(await resposta.json(), [{ ...ocorrencia, atendimento_id: null }]);
+    assert.deepEqual(await resposta.json(), [{ ...ocorrencia, atendimento_id: null, ambulancia_id: null }]);
 
     const invalida = await fetch(base, {
       method: 'POST',
@@ -33,6 +33,16 @@ test('registra e lista ocorrências por cidade', async () => {
     });
     assert.equal(invalida.status, 400);
     assert.deepEqual(await invalida.json(), { erro: 'Urgência inválida.' });
+
+    const cancelamento = await fetch(`http://localhost:${servidor.address().port}/api/ocorrencias/${ocorrencia.id}/cancelar`, {
+      method: 'POST',
+    });
+    assert.equal(cancelamento.status, 200);
+    assert.equal((await cancelamento.json()).estado, 'cancelada');
+    const cancelarDeNovo = await fetch(`http://localhost:${servidor.address().port}/api/ocorrencias/${ocorrencia.id}/cancelar`, {
+      method: 'POST',
+    });
+    assert.equal(cancelarDeNovo.status, 409);
   } finally {
     await new Promise((resolve, reject) => servidor.close((erro) => erro ? reject(erro) : resolve()));
     db.close();

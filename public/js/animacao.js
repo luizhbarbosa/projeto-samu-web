@@ -3,6 +3,7 @@ import { mapa } from './mapa.js';
 const camadaRotas = L.layerGroup().addTo(mapa);
 const camadaAmbulancias = L.layerGroup().addTo(mapa);
 const marcadores = new Map();
+const atendimentosCancelados = new Set();
 const icone = L.divIcon({
   className: 'icone-mapa icone-ambulancia icone-amb-atendendo',
   html: 'A',
@@ -20,8 +21,15 @@ function marcador(id, ponto) {
   return item;
 }
 
-export function animarRota(ambulanciaId, pontos, segundos) {
-  if (!Array.isArray(pontos) || pontos.length === 0) return Promise.resolve();
+export function obterPosicaoAmbulancia(id) {
+  const item = marcadores.get(Number(id));
+  if (!item) return null;
+  const posicao = item.getLatLng();
+  return { lat: posicao.lat, lon: posicao.lng };
+}
+
+export function animarRota(ambulanciaId, pontos, segundos, atendimentoId = null) {
+  if (!Array.isArray(pontos) || pontos.length === 0) return Promise.resolve(true);
   const primeiro = pontos[0];
   marcador(ambulanciaId, primeiro);
   L.polyline(pontos.map((ponto) => [ponto.lat, ponto.lon]), {
@@ -32,12 +40,16 @@ export function animarRota(ambulanciaId, pontos, segundos) {
   const duracao = Math.max(0, Number(segundos) || 0) * 1000 / 30;
   if (duracao === 0 || pontos.length === 1) {
     marcador(ambulanciaId, pontos.at(-1));
-    return Promise.resolve();
+    return Promise.resolve(true);
   }
 
   return new Promise((resolve) => {
     const inicio = performance.now();
     function quadro(agora) {
+      if (atendimentoId !== null && atendimentosCancelados.has(Number(atendimentoId))) {
+        resolve(false);
+        return;
+      }
       const progresso = Math.min(1, (agora - inicio) / duracao);
       const trecho = progresso * (pontos.length - 1);
       const indice = Math.min(pontos.length - 2, Math.floor(trecho));
@@ -49,10 +61,16 @@ export function animarRota(ambulanciaId, pontos, segundos) {
         lon: de.lon + (para.lon - de.lon) * fracao,
       });
       if (progresso < 1) requestAnimationFrame(quadro);
-      else resolve();
+      else resolve(true);
     }
     requestAnimationFrame(quadro);
   });
+}
+
+export function cancelarAnimacaoAtendimento(atendimentoId) {
+  if (atendimentoId !== null && atendimentoId !== undefined) {
+    atendimentosCancelados.add(Number(atendimentoId));
+  }
 }
 
 async function avancar(atendimentoId) {
@@ -76,7 +94,8 @@ export async function continuarAtendimento(atendimentoId, aoAtualizar = () => {}
   const transporte = await avancar(atendimentoId);
   aoAtualizar(transporte.estado);
   if (transporte.estado !== 'em_transporte') throw new Error('Estado inesperado ao iniciar o transporte.');
-  await animarRota(transporte.ambulancia_id, transporte.rota, transporte.segundos);
+  const terminouTransporte = await animarRota(transporte.ambulancia_id, transporte.rota, transporte.segundos, atendimentoId);
+  if (!terminouTransporte) return;
   const concluido = await avancar(atendimentoId);
   aoAtualizar(concluido.estado);
   if (concluido.estado !== 'concluida') throw new Error('Estado inesperado ao concluir o transporte.');
@@ -85,7 +104,9 @@ export async function continuarAtendimento(atendimentoId, aoAtualizar = () => {}
 }
 
 export async function iniciarAnimacaoAtendimento(despacho, aoAtualizar = () => {}) {
-  await animarRota(despacho.ambulancia_id, despacho.rota_ida, despacho.seg_ida);
+  atendimentosCancelados.delete(Number(despacho.atendimento_id));
+  const terminouIda = await animarRota(despacho.ambulancia_id, despacho.rota_ida, despacho.seg_ida, despacho.atendimento_id);
+  if (!terminouIda) return;
   const chegada = await avancar(despacho.atendimento_id);
   aoAtualizar(chegada.estado);
   if (chegada.estado !== 'no_local') throw new Error('Estado inesperado ao chegar à ocorrência.');

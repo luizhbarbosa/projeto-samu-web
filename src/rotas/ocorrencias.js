@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   avancarAtendimento,
   ambulanciaChegou,
+  cancelarOcorrencia,
   despacharOcorrencia,
   sugerirAmbulancia,
 } from '../servicos/despacho.js';
@@ -43,7 +44,8 @@ export function criarRotasOcorrencias(dbOuGetter) {
     if (!cidade) return;
     const ocorrencias = db.prepare(
       `SELECT o.id, o.cidade_id, o.lat, o.lon, o.urgencia, o.descricao, o.estado, o.criada_em,
-              (SELECT at.id FROM atendimento at WHERE at.ocorrencia_id = o.id ORDER BY at.id DESC LIMIT 1) AS atendimento_id
+              (SELECT at.id FROM atendimento at WHERE at.ocorrencia_id = o.id ORDER BY at.id DESC LIMIT 1) AS atendimento_id,
+              (SELECT at.ambulancia_id FROM atendimento at WHERE at.ocorrencia_id = o.id ORDER BY at.id DESC LIMIT 1) AS ambulancia_id
        FROM ocorrencia o WHERE o.cidade_id = ? ORDER BY o.criada_em DESC, o.id DESC`,
     ).all(cidade.id);
     return res.json(ocorrencias);
@@ -86,6 +88,15 @@ export function criarRotasOcorrencias(dbOuGetter) {
   router.post('/ocorrencias/:id/despachar', (req, res) => {
     try {
       return res.json(despacharOcorrencia(obterDb(), req.params.id));
+    } catch (falha) {
+      if (falha?.status) return res.status(falha.status).json({ erro: falha.message });
+      throw falha;
+    }
+  });
+
+  router.post('/ocorrencias/:id/cancelar', (req, res) => {
+    try {
+      return res.json(cancelarOcorrencia(obterDb(), req.params.id, req.body?.noAtual ?? null));
     } catch (falha) {
       if (falha?.status) return res.status(falha.status).json({ erro: falha.message });
       throw falha;

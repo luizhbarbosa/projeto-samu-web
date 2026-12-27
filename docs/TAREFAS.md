@@ -16,7 +16,7 @@
 - [x] T14 Escolher ambulância
 - [x] T15 Escolher hospital
 - [x] T16 Estados e animação
-- [ ] T17 Vagas
+- [x] T17 Vagas
 - [ ] T18 Estado das vias
 - [ ] T19 Recalcular rota
 - [ ] T20 Fila de ocorrências

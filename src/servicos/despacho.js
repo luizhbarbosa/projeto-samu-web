@@ -48,7 +48,7 @@ function avaliarCandidatos(db, ocorrencia, ambulancias) {
   return null;
 }
 
-function escolherHospital(db, ocorrencia) {
+function escolherHospital(db, ocorrencia, reservar = false) {
   const hospitais = db.prepare(
     `SELECT id, nome, lat, lon FROM hospital
      WHERE cidade_id = ? AND capacidade IS NOT NULL AND ocupacao < capacidade
@@ -69,7 +69,14 @@ function escolherHospital(db, ocorrencia) {
     }
   }
   candidatos.sort((a, b) => a.rota.segundos - b.rota.segundos || a.hospital.id - b.hospital.id);
-  return candidatos[0] ?? null;
+  if (!reservar) return candidatos[0] ?? null;
+  const reservarVaga = db.prepare(
+    'UPDATE hospital SET ocupacao = ocupacao + 1 WHERE id = ? AND capacidade IS NOT NULL AND ocupacao < capacidade',
+  );
+  for (const candidato of candidatos) {
+    if (reservarVaga.run(candidato.hospital.id).changes === 1) return candidato;
+  }
+  return null;
 }
 
 export function sugerirAmbulancia(db, ocorrenciaId) {
@@ -105,7 +112,7 @@ export function despacharOcorrencia(db, ocorrenciaId) {
 
     const candidato = avaliarCandidatos(db, ocorrencia, ambulancias);
     if (!candidato) throw erro(422, 'Não há rota disponível para uma ambulância.');
-    const destino = escolherHospital(db, ocorrencia);
+    const destino = escolherHospital(db, ocorrencia, true);
     const alteracao = db.prepare(
       "UPDATE ambulancia SET estado = 'atendendo' WHERE id = ? AND estado = 'disponivel'",
     ).run(candidato.ambulancia.id);
@@ -185,7 +192,7 @@ export function avancarAtendimento(db, atendimentoId) {
           cidade_id: atendimento.cidade_id,
           lat: atendimento.ocorrencia_lat,
           lon: atendimento.ocorrencia_lon,
-        });
+        }, true);
       if (!hospital?.hospital) throw erro(409, 'Não há hospital elegível com vaga e rota disponível.');
       let rotaHospital;
       try {
@@ -261,4 +268,64 @@ export function ambulanciaChegou(db, ambulanciaId) {
   ).run(id);
   if (alteracao.changes !== 1) throw erro(409, 'Ambulância não está retornando.');
   return db.prepare('SELECT id, base_id, estado, lat, lon FROM ambulancia WHERE id = ?').get(id);
+}
+
+export function cancelarOcorrencia(db, ocorrenciaId, pontoAtual = null) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const ocorrencia = obterOcorrencia(db, ocorrenciaId);
+    if (!['registrada', 'pendente', 'despachada', 'no_local'].includes(ocorrencia.estado)) {
+      throw erro(409, 'Ocorrência não pode ser cancelada neste estado.');
+    }
+    let retorno = null;
+    if (['despachada', 'no_local'].includes(ocorrencia.estado)) {
+      const atendimento = db.prepare(
+        `SELECT at.id, at.ambulancia_id, at.hospital_id, a.estado AS ambulancia_estado,
+                COALESCE(a.lat, b.lat) AS lat, COALESCE(a.lon, b.lon) AS lon,
+                b.cidade_id, b.lat AS base_lat, b.lon AS base_lon
+         FROM atendimento at
+         JOIN ambulancia a ON a.id = at.ambulancia_id
+         JOIN base b ON b.id = a.base_id
+         WHERE at.ocorrencia_id = ? ORDER BY at.id DESC LIMIT 1`,
+      ).get(ocorrencia.id);
+      if (!atendimento || atendimento.ambulancia_estado !== 'atendendo') {
+        throw erro(409, 'Não há ambulância atendendo esta ocorrência.');
+      }
+      let origem = { lat: atendimento.lat, lon: atendimento.lon };
+      if (pontoAtual !== null) {
+        const lat = Number(pontoAtual?.lat);
+        const lon = Number(pontoAtual?.lon);
+        if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180) {
+          throw erro(400, 'Posição atual da ambulância inválida.');
+        }
+        origem = { lat, lon };
+      }
+      retorno = calcularRota(
+        db,
+        atendimento.cidade_id,
+        origem,
+        { lat: atendimento.base_lat, lon: atendimento.base_lon },
+      );
+      if (atendimento.hospital_id !== null) {
+        db.prepare('UPDATE hospital SET ocupacao = ocupacao - 1 WHERE id = ? AND ocupacao > 0')
+          .run(atendimento.hospital_id);
+      }
+      const mudouAmbulancia = db.prepare(
+        "UPDATE ambulancia SET estado = 'retornando', lat = ?, lon = ? WHERE id = ? AND estado = 'atendendo'",
+      ).run(origem.lat, origem.lon, atendimento.ambulancia_id);
+      if (mudouAmbulancia.changes !== 1) throw erro(409, 'Ambulância não está atendendo.');
+    }
+    db.prepare("UPDATE ocorrencia SET estado = 'cancelada' WHERE id = ?").run(ocorrencia.id);
+    db.exec('COMMIT');
+    return {
+      ocorrencia_id: ocorrencia.id,
+      estado: 'cancelada',
+      ambulancia_id: retorno ? db.prepare('SELECT ambulancia_id FROM atendimento WHERE ocorrencia_id = ? ORDER BY id DESC LIMIT 1').get(ocorrencia.id).ambulancia_id : null,
+      rota_retorno: retorno?.pontos ?? null,
+      seg_retorno: retorno?.segundos ?? null,
+    };
+  } catch (falha) {
+    db.exec('ROLLBACK');
+    throw falha;
+  }
 }

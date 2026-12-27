@@ -1,5 +1,11 @@
 import { mapa } from './mapa.js';
-import { continuarAtendimento, iniciarAnimacaoAtendimento } from './animacao.js';
+import {
+  animarRota,
+  cancelarAnimacaoAtendimento,
+  continuarAtendimento,
+  iniciarAnimacaoAtendimento,
+  obterPosicaoAmbulancia,
+} from './animacao.js';
 
 const btnModo = document.querySelector('#btn-modo-ocorrencia');
 const form = document.querySelector('#form-ocorrencia');
@@ -59,6 +65,17 @@ function renderizar(ocorrencias) {
       tentar.textContent = 'Tentar hospital';
       item.append(tentar);
     }
+    if (['registrada', 'pendente', 'despachada', 'no_local'].includes(ocorrencia.estado)) {
+      const cancelar = document.createElement('button');
+      cancelar.type = 'button';
+      cancelar.className = 'acao-ocorrencia';
+      cancelar.dataset.acao = 'cancelar';
+      cancelar.dataset.id = String(ocorrencia.id);
+      cancelar.dataset.atendimentoId = ocorrencia.atendimento_id ? String(ocorrencia.atendimento_id) : '';
+      cancelar.dataset.ambulanciaId = ocorrencia.ambulancia_id ? String(ocorrencia.ambulancia_id) : '';
+      cancelar.textContent = 'Cancelar ocorrência';
+      item.append(cancelar);
+    }
     lista.append(item);
 
     const popup = document.createElement('div');
@@ -93,6 +110,7 @@ function atualizarDuranteAtendimento(estado) {
     disponivel: 'Ambulância disponível na base.',
   };
   exibirStatus(rotulo[estado] || 'Atendimento em andamento.');
+  void carregar(cidadeAtualId);
 }
 
 async function despachar(id, botao) {
@@ -131,11 +149,45 @@ async function tentarContinuar(id, botao) {
   }
 }
 
+async function cancelar(id, atendimentoId, botao) {
+  botao.disabled = true;
+  try {
+    const noAtual = atendimentoId && botao.dataset.ambulanciaId
+      ? obterPosicaoAmbulancia(Number(botao.dataset.ambulanciaId))
+      : null;
+    const resposta = await fetch(`/api/ocorrencias/${id}/cancelar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(noAtual ? { noAtual } : {}),
+    });
+    const dados = await resposta.json().catch(() => null);
+    if (!resposta.ok) throw new Error(dados?.erro || 'Não foi possível cancelar a ocorrência.');
+    if (atendimentoId) cancelarAnimacaoAtendimento(atendimentoId);
+    if (dados.ambulancia_id && dados.rota_retorno) {
+      await animarRota(dados.ambulancia_id, dados.rota_retorno, dados.seg_retorno);
+      const chegada = await fetch(`/api/ambulancias/${dados.ambulancia_id}/chegou`, { method: 'POST' });
+      const ambulancia = await chegada.json().catch(() => null);
+      if (!chegada.ok) throw new Error(ambulancia?.erro || 'Não foi possível liberar a ambulância.');
+      document.dispatchEvent(new CustomEvent('ambulanciasAtualizadas'));
+    }
+    exibirStatus('Ocorrência cancelada.');
+    await carregar(cidadeAtualId);
+  } catch (falha) {
+    exibirStatus(falha.message || 'Não foi possível cancelar a ocorrência.');
+    await carregar(cidadeAtualId);
+  } finally {
+    botao.disabled = false;
+  }
+}
+
 lista.addEventListener('click', (evento) => {
   const botao = evento.target.closest('button[data-acao]');
   if (!botao) return;
   if (botao.dataset.acao === 'despachar') void despachar(botao.dataset.id, botao);
   if (botao.dataset.acao === 'continuar') void tentarContinuar(botao.dataset.id, botao);
+  if (botao.dataset.acao === 'cancelar') {
+    void cancelar(botao.dataset.id, botao.dataset.atendimentoId, botao);
+  }
 });
 
 btnModo.addEventListener('click', () => {

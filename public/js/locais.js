@@ -94,6 +94,13 @@ function criarPopupHospital(hospital) {
   info.textContent = `Ocupação: ${hospital.ocupacao} / ${capTexto}`;
   el.append(info);
 
+  const btnLiberar = document.createElement('button');
+  btnLiberar.type = 'button';
+  btnLiberar.textContent = 'Liberar vaga';
+  btnLiberar.disabled = hospital.ocupacao < 1;
+  btnLiberar.style.display = 'block';
+  btnLiberar.style.marginTop = '0.35rem';
+
   const formEditar = document.createElement('form');
   formEditar.className = 'form-popup-hospital';
 
@@ -117,6 +124,28 @@ function criarPopupHospital(hospital) {
 
   const msg = document.createElement('p');
   msg.className = 'msg-popup';
+
+  btnLiberar.addEventListener('click', async () => {
+    btnLiberar.disabled = true;
+    try {
+      const resposta = await fetch(`/api/hospitais/${hospital.id}/liberar`, { method: 'POST' });
+      const dados = await resposta.json().catch(() => null);
+      if (!resposta.ok) {
+        msg.textContent = dados?.erro || 'Erro ao liberar vaga.';
+        btnLiberar.disabled = hospital.ocupacao < 1;
+        return;
+      }
+      hospital.ocupacao = dados.ocupacao;
+      info.textContent = `Ocupação: ${dados.ocupacao} / ${dados.capacidade === null ? 'não definida' : dados.capacidade}`;
+      inputOcup.value = String(dados.ocupacao);
+      msg.textContent = 'Vaga liberada.';
+      btnLiberar.disabled = dados.ocupacao < 1;
+      document.dispatchEvent(new CustomEvent('hospitalAtualizado', { detail: { id: hospital.id, ocupacao: dados.ocupacao } }));
+    } catch {
+      msg.textContent = 'Não foi possível conectar ao servidor.';
+      btnLiberar.disabled = false;
+    }
+  });
 
   formEditar.append(inputCap, inputOcup, btn, msg);
   formEditar.addEventListener('submit', async (evento) => {
@@ -146,7 +175,7 @@ function criarPopupHospital(hospital) {
     }
   });
 
-  el.append(formEditar);
+  el.append(btnLiberar, formEditar);
   return el;
 }
 

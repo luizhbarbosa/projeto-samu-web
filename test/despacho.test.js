@@ -4,6 +4,7 @@ import { abrirBanco } from '../src/db.js';
 import {
   avancarAtendimento,
   ambulanciaChegou,
+  cancelarOcorrencia,
   despacharOcorrencia,
   sugerirAmbulancia,
 } from '../src/servicos/despacho.js';
@@ -104,6 +105,7 @@ test('despacho escolhe o hospital com vaga de menor rota e ignora lotado ou sem 
     assert.equal(atendimento.hospital_id, elegivel);
     assert.equal(JSON.parse(atendimento.rota_hospital).length, 2);
     assert.equal(atendimento.seg_hospital, 5);
+    assert.equal(db.prepare('SELECT ocupacao FROM hospital WHERE id = ?').get(elegivel).ocupacao, 1);
   } finally {
     db.close();
   }
@@ -164,6 +166,70 @@ test('avanço para transporte sem hospital elegível retorna 409 e mantém no_lo
     avancarAtendimento(db, despacho.atendimento_id);
     assert.throws(() => avancarAtendimento(db, despacho.atendimento_id), { status: 409 });
     assert.equal(db.prepare('SELECT estado FROM ocorrencia WHERE id = ?').get(ocorrenciaId).estado, 'no_local');
+  } finally {
+    db.close();
+  }
+});
+
+test('reserva a última vaga uma vez; segundo despacho continua sem hospital', () => {
+  const db = abrirBanco(':memory:');
+  try {
+    const { cidadeId, ocorrenciaId } = preparar(db);
+    const hospitalId = Number(db.prepare(
+      'INSERT INTO hospital (cidade_id, nome, lat, lon, capacidade, ocupacao) VALUES (?, ?, ?, ?, ?, ?)',
+    ).run(cidadeId, 'Uma vaga', 0, 0.02, 1, 0).lastInsertRowid);
+    const segundaOcorrencia = Number(db.prepare(
+      "INSERT INTO ocorrencia (cidade_id, lat, lon, urgencia, estado) VALUES (?, 0, 0.02, 'media', 'registrada')",
+    ).run(cidadeId).lastInsertRowid);
+
+    const primeiro = despacharOcorrencia(db, ocorrenciaId);
+    const segundo = despacharOcorrencia(db, segundaOcorrencia);
+    assert.equal(primeiro.hospital_id, hospitalId);
+    assert.equal(segundo.hospital_id, null);
+    assert.equal(db.prepare('SELECT ocupacao FROM hospital WHERE id = ?').get(hospitalId).ocupacao, 1);
+  } finally {
+    db.close();
+  }
+});
+
+test('ao avançar sem hospital atribuído, tenta reservar uma vaga nova', () => {
+  const db = abrirBanco(':memory:');
+  try {
+    const { cidadeId, ocorrenciaId } = preparar(db);
+    const despacho = despacharOcorrencia(db, ocorrenciaId);
+    assert.equal(despacho.hospital_id, null);
+    avancarAtendimento(db, despacho.atendimento_id);
+    const hospitalId = Number(db.prepare(
+      'INSERT INTO hospital (cidade_id, nome, lat, lon, capacidade, ocupacao) VALUES (?, ?, ?, ?, ?, ?)',
+    ).run(cidadeId, 'Vaga liberada depois', 0, 0.02, 2, 1).lastInsertRowid);
+
+    const transporte = avancarAtendimento(db, despacho.atendimento_id);
+    assert.equal(transporte.estado, 'em_transporte');
+    assert.equal(transporte.hospital_id, hospitalId);
+    assert.equal(db.prepare('SELECT ocupacao FROM hospital WHERE id = ?').get(hospitalId).ocupacao, 2);
+  } finally {
+    db.close();
+  }
+});
+
+test('cancelamento devolve a vaga e faz ambulância retornar à base', () => {
+  const db = abrirBanco(':memory:');
+  try {
+    const { cidadeId, ocorrenciaId } = preparar(db);
+    const hospitalId = Number(db.prepare(
+      'INSERT INTO hospital (cidade_id, nome, lat, lon, capacidade, ocupacao) VALUES (?, ?, ?, ?, ?, ?)',
+    ).run(cidadeId, 'Hospital para cancelar', 0, 0.02, 1, 0).lastInsertRowid);
+    const despacho = despacharOcorrencia(db, ocorrenciaId);
+    assert.equal(despacho.hospital_id, hospitalId);
+
+    const cancelada = cancelarOcorrencia(db, ocorrenciaId);
+    assert.equal(cancelada.estado, 'cancelada');
+    assert.ok(cancelada.rota_retorno.length);
+    assert.equal(db.prepare('SELECT ocupacao FROM hospital WHERE id = ?').get(hospitalId).ocupacao, 0);
+    assert.equal(db.prepare('SELECT estado FROM ambulancia WHERE id = ?').get(despacho.ambulancia_id).estado, 'retornando');
+    assert.equal(ambulanciaChegou(db, despacho.ambulancia_id).estado, 'disponivel');
+    assert.throws(() => cancelarOcorrencia(db, ocorrenciaId), { status: 409 });
+    assert.equal(db.prepare('SELECT ocupacao FROM hospital WHERE id = ?').get(hospitalId).ocupacao, 0);
   } finally {
     db.close();
   }

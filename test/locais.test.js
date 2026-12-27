@@ -88,6 +88,19 @@ test('bases e hospitais: cadastro, listagem e validação de capacidade/ocupaç�
     assert.equal(lista.length, 1);
     assert.equal(lista[0].ocupacao, 7);
 
+    const liberar = await fetch(`${base}/api/hospitais/${hosp.id}/liberar`, { method: 'POST' });
+    assert.equal(liberar.status, 200);
+    assert.equal((await liberar.json()).ocupacao, 6);
+
+    await fetch(`${base}/api/hospitais/${hosp.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ocupacao: 0 }),
+    });
+    const liberarZero = await fetch(`${base}/api/hospitais/${hosp.id}/liberar`, { method: 'POST' });
+    assert.equal(liberarZero.status, 409);
+    assert.ok((await liberarZero.json()).erro);
+
     const patch404 = await fetch(`${base}/api/hospitais/999`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },

@@ -9,6 +9,136 @@ const status = document.querySelector('#status-cidade');
 const lista = document.querySelector('#resultados-cidade');
 
 let cidadesSalvas = [];
+let cidadeNotificadaId = null;
+
+function criarControlesCidade() {
+  if (!seletor?.parentElement) return;
+  const painel = document.createElement('div');
+  const nome = document.createElement('input');
+  nome.type = 'text';
+  nome.maxLength = 160;
+  nome.placeholder = 'Nome da cidade';
+  nome.setAttribute('aria-label', 'Nome da cidade');
+  nome.hidden = true;
+  const editar = document.createElement('button');
+  editar.type = 'button';
+  editar.textContent = 'Editar cidade';
+  const salvar = document.createElement('button');
+  salvar.type = 'button';
+  salvar.textContent = 'Salvar';
+  salvar.hidden = true;
+  const cancelarEdicao = document.createElement('button');
+  cancelarEdicao.type = 'button';
+  cancelarEdicao.textContent = 'Cancelar';
+  cancelarEdicao.hidden = true;
+  const remover = document.createElement('button');
+  remover.type = 'button';
+  remover.textContent = 'Remover cidade';
+  const confirmar = document.createElement('button');
+  confirmar.type = 'button';
+  confirmar.textContent = 'Confirmar remoção';
+  confirmar.hidden = true;
+  const cancelarRemocao = document.createElement('button');
+  cancelarRemocao.type = 'button';
+  cancelarRemocao.textContent = 'Manter cidade';
+  cancelarRemocao.hidden = true;
+  const mensagem = document.createElement('p');
+  mensagem.setAttribute('aria-live', 'polite');
+  painel.append(nome, editar, salvar, cancelarEdicao, remover, confirmar, cancelarRemocao, mensagem);
+  seletor.insertAdjacentElement('afterend', painel);
+
+  function cidadeSelecionada() {
+    return cidadesSalvas.find((cidade) => String(cidade.id) === seletor.value) ?? null;
+  }
+  function cancelar() {
+    nome.hidden = true;
+    salvar.hidden = true;
+    cancelarEdicao.hidden = true;
+    editar.hidden = false;
+    remover.hidden = false;
+  }
+  editar.addEventListener('click', () => {
+    const cidade = cidadeSelecionada();
+    if (!cidade) return;
+    nome.value = cidade.nome;
+    nome.hidden = false;
+    salvar.hidden = false;
+    cancelarEdicao.hidden = false;
+    editar.hidden = true;
+    remover.hidden = true;
+    nome.focus();
+  });
+  cancelarEdicao.addEventListener('click', cancelar);
+  salvar.addEventListener('click', async () => {
+    const cidade = cidadeSelecionada();
+    if (!cidade) return;
+    salvar.disabled = true;
+    try {
+      const resposta = await fetch(`/api/cidades/${cidade.id}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nome: nome.value.trim() }),
+      });
+      const dados = await resposta.json().catch(() => null);
+      if (seletor.value !== String(cidade.id)) {
+        await carregarCidadesSalvas(seletor.value);
+        return;
+      }
+      if (!resposta.ok) {
+        mensagem.textContent = dados?.erro || 'Não foi possível atualizar a cidade.';
+        return;
+      }
+      mensagem.textContent = 'Cidade atualizada.';
+      cancelar();
+      await carregarCidadesSalvas(dados.id);
+    } catch {
+      mensagem.textContent = 'Não foi possível conectar ao servidor.';
+    } finally {
+      salvar.disabled = false;
+    }
+  });
+  remover.addEventListener('click', () => {
+    mensagem.textContent = 'Remover esta cidade e todos os seus dados?';
+    confirmar.hidden = false;
+    cancelarRemocao.hidden = false;
+    remover.hidden = true;
+    editar.hidden = true;
+  });
+  cancelarRemocao.addEventListener('click', () => {
+    confirmar.hidden = true;
+    cancelarRemocao.hidden = true;
+    remover.hidden = false;
+    editar.hidden = false;
+    mensagem.textContent = '';
+  });
+  confirmar.addEventListener('click', async () => {
+    const cidade = cidadeSelecionada();
+    if (!cidade) return;
+    confirmar.disabled = true;
+    try {
+      const resposta = await fetch(`/api/cidades/${cidade.id}`, { method: 'DELETE' });
+      const dados = await resposta.json().catch(() => null);
+      if (seletor.value !== String(cidade.id)) {
+        await carregarCidadesSalvas(seletor.value);
+        return;
+      }
+      if (!resposta.ok) {
+        mensagem.textContent = dados?.erro || 'Não foi possível remover a cidade.';
+        return;
+      }
+      notificarCidadeSelecionada(null);
+      mensagem.textContent = 'Cidade removida.';
+      confirmar.hidden = true;
+      cancelarRemocao.hidden = true;
+      remover.hidden = false;
+      editar.hidden = false;
+      await carregarCidadesSalvas('');
+    } catch {
+      mensagem.textContent = 'Não foi possível conectar ao servidor.';
+    } finally {
+      confirmar.disabled = false;
+    }
+  });
+}
 
 function limparResultados() {
   lista.replaceChildren();
@@ -49,13 +179,18 @@ function preencherSeletor(cidades, idSelecionado) {
 }
 
 function notificarCidadeSelecionada(cidade) {
+  const proximoId = cidade?.id ?? null;
+  const mudou = String(cidadeNotificadaId ?? '') !== String(proximoId ?? '');
+  cidadeNotificadaId = proximoId;
   try {
     if (cidade) localStorage.setItem('samu_cidade_id', String(cidade.id));
     else localStorage.removeItem('samu_cidade_id');
   } catch {
     // localStorage pode estar indisponível
   }
-  document.dispatchEvent(new CustomEvent('cidadeSelecionada', { detail: cidade ?? null }));
+  document.dispatchEvent(new CustomEvent('cidadeSelecionada', {
+    detail: cidade ? { ...cidade, mudou } : null,
+  }));
 }
 
 async function carregarCidadesSalvas(idSelecionado) {
@@ -134,9 +269,11 @@ function renderizarResultados(cidades) {
 }
 
 if (seletor) {
+  criarControlesCidade();
   seletor.addEventListener('change', () => {
     const escolhida = cidadesSalvas.find((c) => String(c.id) === seletor.value) ?? null;
     if (escolhida) centralizarNaCidade(escolhida);
+    limparResultados();
     notificarCidadeSelecionada(escolhida);
   });
   carregarCidadesSalvas();
@@ -154,6 +291,7 @@ if (btnImportar && seletor) {
     try {
       const resposta = await fetch(`/api/cidades/${cidadeId}/importar`, { method: 'POST' });
       const dados = await resposta.json().catch(() => null);
+      if (seletor.value !== cidadeId) return;
       if (!resposta.ok) {
         mostrarAviso(dados?.erro || 'Erro ao importar cidade.');
         return;

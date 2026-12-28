@@ -1,4 +1,5 @@
 import { mapa } from './mapa.js';
+import { registrarModoMapa } from './modos-mapa.js';
 
 const tipoSelect = document.querySelector('#tipo-local');
 const form = document.querySelector('#form-local');
@@ -13,6 +14,7 @@ const salvarBtn = document.querySelector('#btn-salvar-local');
 const camadaLocais = L.layerGroup().addTo(mapa);
 let cidadeAtualId = null;
 let pontoSelecionado = null;
+let sequenciaCarga = 0;
 
 const iconeBase = L.divIcon({
   className: 'icone-mapa icone-base',
@@ -43,6 +45,122 @@ function atualizarVisibilidadeForm() {
   } else if (!pontoSelecionado && coordsTexto) {
     coordsTexto.textContent = 'Clique no mapa para definir a posição.';
   }
+}
+
+const controlarModoLocal = registrarModoMapa('local', (ativo) => {
+  if (tipoSelect && !ativo) tipoSelect.value = '';
+  atualizarVisibilidadeForm();
+});
+
+function criarAcoesLocal(tipo, local) {
+  const singular = tipo === 'base' ? 'base' : 'hospital';
+  const painel = document.createElement('div');
+  const nome = document.createElement('input');
+  nome.type = 'text';
+  nome.maxLength = 160;
+  nome.placeholder = `Nome da ${singular}`;
+  nome.value = local.nome;
+  nome.hidden = true;
+  const editar = document.createElement('button');
+  editar.type = 'button';
+  editar.textContent = 'Editar nome';
+  const salvar = document.createElement('button');
+  salvar.type = 'button';
+  salvar.textContent = 'Salvar';
+  salvar.hidden = true;
+  const cancelarEdicao = document.createElement('button');
+  cancelarEdicao.type = 'button';
+  cancelarEdicao.textContent = 'Cancelar';
+  cancelarEdicao.hidden = true;
+  const remover = document.createElement('button');
+  remover.type = 'button';
+  remover.textContent = `Remover ${singular}`;
+  const confirmar = document.createElement('button');
+  confirmar.type = 'button';
+  confirmar.textContent = 'Confirmar remoção';
+  confirmar.hidden = true;
+  const manter = document.createElement('button');
+  manter.type = 'button';
+  manter.textContent = 'Manter';
+  manter.hidden = true;
+  const mensagem = document.createElement('p');
+  mensagem.className = 'msg-popup';
+  const endpoint = tipo === 'base' ? `/api/bases/${local.id}` : `/api/hospitais/${local.id}`;
+
+  editar.addEventListener('click', () => {
+    nome.hidden = false;
+    salvar.hidden = false;
+    cancelarEdicao.hidden = false;
+    editar.hidden = true;
+    remover.hidden = true;
+    nome.focus();
+  });
+  cancelarEdicao.addEventListener('click', () => {
+    nome.value = local.nome;
+    nome.hidden = true;
+    salvar.hidden = true;
+    cancelarEdicao.hidden = true;
+    editar.hidden = false;
+    remover.hidden = false;
+  });
+  salvar.addEventListener('click', async () => {
+    salvar.disabled = true;
+    try {
+      const resposta = await fetch(endpoint, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nome: nome.value.trim() }),
+      });
+      const dados = await resposta.json().catch(() => null);
+      if (!resposta.ok) {
+        mensagem.textContent = dados?.erro || `Não foi possível atualizar a ${singular}.`;
+        return;
+      }
+      mostrarStatus(`${singular[0].toUpperCase()}${singular.slice(1)} atualizada.`);
+      if (tipo === 'hospital') {
+        document.dispatchEvent(new CustomEvent('hospitalAtualizado', { detail: { id: local.id } }));
+      }
+      await carregarLocais(cidadeAtualId);
+    } catch {
+      mensagem.textContent = 'Não foi possível conectar ao servidor.';
+    } finally {
+      salvar.disabled = false;
+    }
+  });
+  remover.addEventListener('click', () => {
+    mensagem.textContent = `Remover esta ${singular}?`;
+    confirmar.hidden = false;
+    manter.hidden = false;
+    editar.hidden = true;
+    remover.hidden = true;
+  });
+  manter.addEventListener('click', () => {
+    mensagem.textContent = '';
+    confirmar.hidden = true;
+    manter.hidden = true;
+    editar.hidden = false;
+    remover.hidden = false;
+  });
+  confirmar.addEventListener('click', async () => {
+    confirmar.disabled = true;
+    try {
+      const resposta = await fetch(endpoint, { method: 'DELETE' });
+      const dados = await resposta.json().catch(() => null);
+      if (!resposta.ok) {
+        mensagem.textContent = dados?.erro || `Não foi possível remover a ${singular}.`;
+        return;
+      }
+      if (tipo === 'hospital') {
+        document.dispatchEvent(new CustomEvent('hospitalAtualizado', { detail: { id: local.id } }));
+      }
+      await carregarLocais(cidadeAtualId);
+    } catch {
+      mensagem.textContent = 'Não foi possível conectar ao servidor.';
+    } finally {
+      confirmar.disabled = false;
+    }
+  });
+  painel.append(nome, editar, salvar, cancelarEdicao, remover, confirmar, manter, mensagem);
+  return painel;
 }
 
 function criarPopupBase(base) {
@@ -77,7 +195,7 @@ function criarPopupBase(base) {
     }
   });
 
-  el.append(titulo, btn, msg);
+  el.append(titulo, btn, msg, criarAcoesLocal('base', base));
   return el;
 }
 
@@ -175,11 +293,12 @@ function criarPopupHospital(hospital) {
     }
   });
 
-  el.append(btnLiberar, formEditar);
+  el.append(btnLiberar, formEditar, criarAcoesLocal('hospital', hospital));
   return el;
 }
 
 async function carregarLocais(cidadeId) {
+  const sequencia = ++sequenciaCarga;
   camadaLocais.clearLayers();
   if (!cidadeId) return;
 
@@ -189,11 +308,13 @@ async function carregarLocais(cidadeId) {
       fetch(`/api/cidades/${cidadeId}/hospitais`),
     ]);
     if (!respBases.ok || !respHospitais.ok) {
+      if (sequencia !== sequenciaCarga) return;
       mostrarStatus('Não foi possível carregar bases e hospitais.');
       return;
     }
     const bases = await respBases.json();
     const hospitais = await respHospitais.json();
+    if (sequencia !== sequenciaCarga || cidadeId !== cidadeAtualId) return;
 
     for (const base of bases) {
       L.marker([base.lat, base.lon], { icon: iconeBase })
@@ -206,21 +327,27 @@ async function carregarLocais(cidadeId) {
         .addTo(camadaLocais);
     }
   } catch {
+    if (sequencia !== sequenciaCarga || cidadeId !== cidadeAtualId) return;
     mostrarStatus('Não foi possível conectar ao servidor.');
   }
 }
 
 document.addEventListener('cidadeSelecionada', (evento) => {
   cidadeAtualId = evento.detail?.id ?? null;
-  pontoSelecionado = null;
-  if (coordsTexto && tipoSelect?.value) {
-    coordsTexto.textContent = 'Clique no mapa para definir a posição.';
+  if (evento.detail?.mudou !== false) {
+    controlarModoLocal(false);
+    pontoSelecionado = null;
+    if (form) form.reset();
+    mostrarStatus('');
+    if (coordsTexto && tipoSelect?.value) {
+      coordsTexto.textContent = 'Clique no mapa para definir a posição.';
+    }
   }
   carregarLocais(cidadeAtualId);
 });
 
 if (tipoSelect) {
-  tipoSelect.addEventListener('change', atualizarVisibilidadeForm);
+  tipoSelect.addEventListener('change', () => controlarModoLocal(Boolean(tipoSelect.value)));
   atualizarVisibilidadeForm();
 }
 
@@ -279,6 +406,7 @@ if (form) {
       pontoSelecionado = null;
       if (coordsTexto) coordsTexto.textContent = 'Clique no mapa para definir a posição.';
       mostrarStatus(tipo === 'base' ? 'Base salva.' : 'Hospital salvo.');
+      if (tipo === 'hospital') document.dispatchEvent(new CustomEvent('hospitalAtualizado'));
       await carregarLocais(cidadeAtualId);
     } catch {
       mostrarStatus('Não foi possível conectar ao servidor.');

@@ -7,6 +7,7 @@ import {
   recalcularAtendimento,
   sugerirAmbulancia,
 } from '../servicos/despacho.js';
+import { atenderFila } from '../servicos/fila-ocorrencias.js';
 
 function inteiroPositivo(valor) {
   const numero = Number(valor);
@@ -50,6 +51,26 @@ export function criarRotasOcorrencias(dbOuGetter) {
        FROM ocorrencia o WHERE o.cidade_id = ? ORDER BY o.criada_em DESC, o.id DESC`,
     ).all(cidade.id);
     return res.json(ocorrencias);
+  });
+
+  router.get('/cidades/:id/atendimentos', (req, res) => {
+    const db = obterDb();
+    const cidade = obterCidade(db, req.params.id, res);
+    if (!cidade) return;
+    const ativos = req.query.ativos === '1';
+    const atendimentos = db.prepare(
+      `SELECT at.id AS atendimento_id, at.ocorrencia_id, at.ambulancia_id, at.hospital_id,
+              at.rota_ida, at.rota_hospital, at.seg_ida, at.seg_hospital,
+              o.estado, o.cidade_id
+       FROM atendimento at JOIN ocorrencia o ON o.id = at.ocorrencia_id
+       WHERE o.cidade_id = ? ${ativos ? "AND o.estado IN ('despachada', 'no_local', 'em_transporte')" : ''}
+       ORDER BY at.id`,
+    ).all(cidade.id).map((atendimento) => ({
+      ...atendimento,
+      rota_ida: atendimento.rota_ida ? JSON.parse(atendimento.rota_ida) : null,
+      rota_hospital: atendimento.rota_hospital ? JSON.parse(atendimento.rota_hospital) : null,
+    }));
+    return res.json(atendimentos);
   });
 
   router.post('/cidades/:id/ocorrencias', (req, res) => {
@@ -128,7 +149,11 @@ export function criarRotasOcorrencias(dbOuGetter) {
 
   router.post('/ambulancias/:id/chegou', (req, res) => {
     try {
-      return res.json(ambulanciaChegou(obterDb(), req.params.id));
+      const db = obterDb();
+      const ambulancia = ambulanciaChegou(db, req.params.id);
+      const base = db.prepare('SELECT cidade_id FROM base WHERE id = ?').get(ambulancia.base_id);
+      const despacho = atenderFila(db, base.cidade_id);
+      return res.json({ ...ambulancia, despacho });
     } catch (falha) {
       if (falha?.status) return res.status(falha.status).json({ erro: falha.message });
       throw falha;

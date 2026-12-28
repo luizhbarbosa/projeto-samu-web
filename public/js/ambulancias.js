@@ -2,6 +2,7 @@ import { mapa } from './mapa.js';
 
 const camadaAmbulancias = L.layerGroup().addTo(mapa);
 let cidadeAtualId = null;
+let sequenciaCarga = 0;
 
 const ROTULO_ESTADO = {
   disponivel: 'disponível',
@@ -28,11 +29,53 @@ function criarPopupAmbulancia(amb) {
   const base = document.createElement('p');
   base.className = 'msg-popup';
   base.textContent = `Base: ${amb.base_nome}`;
-  el.append(titulo, estado, base);
+  const remover = document.createElement('button');
+  remover.type = 'button';
+  remover.textContent = 'Remover ambulância';
+  const confirmar = document.createElement('button');
+  confirmar.type = 'button';
+  confirmar.textContent = 'Confirmar remoção';
+  confirmar.hidden = true;
+  const manter = document.createElement('button');
+  manter.type = 'button';
+  manter.textContent = 'Manter';
+  manter.hidden = true;
+  const mensagem = document.createElement('p');
+  mensagem.className = 'msg-popup';
+  remover.addEventListener('click', () => {
+    mensagem.textContent = 'Remover esta ambulância?';
+    remover.hidden = true;
+    confirmar.hidden = false;
+    manter.hidden = false;
+  });
+  manter.addEventListener('click', () => {
+    mensagem.textContent = '';
+    remover.hidden = false;
+    confirmar.hidden = true;
+    manter.hidden = true;
+  });
+  confirmar.addEventListener('click', async () => {
+    confirmar.disabled = true;
+    try {
+      const resposta = await fetch(`/api/ambulancias/${amb.id}`, { method: 'DELETE' });
+      const dados = await resposta.json().catch(() => null);
+      if (!resposta.ok) {
+        mensagem.textContent = dados?.erro || 'Não foi possível remover a ambulância.';
+        return;
+      }
+      document.dispatchEvent(new CustomEvent('ambulanciasAtualizadas'));
+    } catch {
+      mensagem.textContent = 'Não foi possível conectar ao servidor.';
+    } finally {
+      confirmar.disabled = false;
+    }
+  });
+  el.append(titulo, estado, base, remover, confirmar, manter, mensagem);
   return el;
 }
 
 async function carregarAmbulancias(cidadeId) {
+  const sequencia = ++sequenciaCarga;
   camadaAmbulancias.clearLayers();
   if (!cidadeId) return;
 
@@ -40,7 +83,7 @@ async function carregarAmbulancias(cidadeId) {
     const resposta = await fetch(`/api/cidades/${cidadeId}/ambulancias`);
     if (!resposta.ok) return;
     const ambulancias = await resposta.json();
-    if (!Array.isArray(ambulancias)) return;
+    if (sequencia !== sequenciaCarga || cidadeId !== cidadeAtualId || !Array.isArray(ambulancias)) return;
 
     for (const amb of ambulancias) {
       if (!Number.isFinite(amb.lat) || !Number.isFinite(amb.lon)) continue;

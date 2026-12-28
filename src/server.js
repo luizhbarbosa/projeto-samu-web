@@ -8,6 +8,8 @@ import { criarRotasRota } from './rotas/rota.js';
 import { criarRotasAmbulancias } from './rotas/ambulancias.js';
 import { criarRotasOcorrencias } from './rotas/ocorrencias.js';
 import { criarRotasTrechos } from './rotas/trechos.js';
+import { criarRotasCobertura } from './rotas/cobertura.js';
+import { criarRotasHistorico } from './rotas/historico.js';
 
 export function criarApp(dbOuGetter) {
   const app = express();
@@ -21,6 +23,8 @@ export function criarApp(dbOuGetter) {
   app.use('/api', criarRotasAmbulancias(dbOuGetter));
   app.use('/api', criarRotasOcorrencias(dbOuGetter));
   app.use('/api', criarRotasTrechos(dbOuGetter));
+  app.use('/api', criarRotasCobertura(dbOuGetter));
+  app.use('/api', criarRotasHistorico(dbOuGetter));
   return app;
 }
 

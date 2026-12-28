@@ -1,5 +1,6 @@
 import { mapa } from './mapa.js';
 import { recalcularAnimacoesAtivas } from './animacao.js';
+import { registrarModoMapa } from './modos-mapa.js';
 
 const botaoModo = document.querySelector('#btn-modo-vias');
 const status = document.querySelector('#status-vias');
@@ -10,6 +11,8 @@ const camada = L.layerGroup().addTo(mapa);
 let cidadeAtualId = null;
 let modoAtivo = false;
 let trechoSelecionado = null;
+let sequenciaCarga = 0;
+let sequenciaClique = 0;
 
 const rotulosEstado = { livre: 'livre', congestionado: 'congestionado', bloqueado: 'bloqueado' };
 
@@ -22,13 +25,14 @@ function corDoEstado(estado) {
 }
 
 async function carregarAlterados(cidadeId) {
+  const sequencia = ++sequenciaCarga;
   camada.clearLayers();
   if (!cidadeId) return;
   try {
     const resposta = await fetch(`/api/cidades/${cidadeId}/trechos?estado=alterados`);
     if (!resposta.ok) throw new Error();
     const trechos = await resposta.json();
-    if (cidadeId !== cidadeAtualId) return;
+    if (cidadeId !== cidadeAtualId || sequencia !== sequenciaCarga) return;
     for (const trecho of trechos) {
       L.polyline(
         [[trecho.de.lat, trecho.de.lon], [trecho.para.lat, trecho.para.lon]],
@@ -40,7 +44,7 @@ async function carregarAlterados(cidadeId) {
   }
 }
 
-function definirModo(ativo) {
+function atualizarModo(ativo) {
   modoAtivo = ativo;
   trechoSelecionado = null;
   editor.hidden = true;
@@ -49,6 +53,9 @@ function definirModo(ativo) {
   if (ativo) mostrarStatus('Clique em uma via para editar o estado.');
   else mostrarStatus('');
 }
+
+const controlarModo = registrarModoMapa('vias', atualizarModo);
+const definirModo = (ativo) => controlarModo(ativo);
 
 botaoModo.addEventListener('click', () => {
   if (!modoAtivo && !cidadeAtualId) {
@@ -75,9 +82,12 @@ mapa.on('click', async (evento) => {
   mostrarStatus('Buscando a via mais próxima...');
   editor.hidden = true;
   trechoSelecionado = null;
+  const cidadeId = cidadeAtualId;
+  const sequencia = ++sequenciaClique;
   try {
-    const resposta = await fetch(`/api/cidades/${cidadeAtualId}/trechos?${parametros}`);
+    const resposta = await fetch(`/api/cidades/${cidadeId}/trechos?${parametros}`);
     const dados = await resposta.json().catch(() => null);
+    if (cidadeId !== cidadeAtualId || sequencia !== sequenciaClique) return;
     if (!resposta.ok) {
       mostrarStatus(dados?.erro || 'Não foi possível encontrar uma via perto do ponto.');
       return;
@@ -96,6 +106,8 @@ editor.addEventListener('click', async (evento) => {
   const botao = evento.target.closest('button[data-estado-via]');
   if (!botao || !trechoSelecionado) return;
   const estado = botao.dataset.estadoVia;
+  const cidadeId = cidadeAtualId;
+  const sequencia = sequenciaClique;
   const botoes = editor.querySelectorAll('button');
   botoes.forEach((item) => { item.disabled = true; });
   try {
@@ -105,6 +117,7 @@ editor.addEventListener('click', async (evento) => {
       body: JSON.stringify({ estado }),
     });
     const dados = await resposta.json().catch(() => null);
+    if (cidadeId !== cidadeAtualId || sequencia !== sequenciaClique) return;
     if (!resposta.ok) {
       mostrarStatus(dados?.erro || 'Não foi possível atualizar a via.');
       return;
@@ -123,6 +136,9 @@ editor.addEventListener('click', async (evento) => {
 
 document.addEventListener('cidadeSelecionada', (evento) => {
   cidadeAtualId = evento.detail?.id ?? null;
-  definirModo(false);
+  if (evento.detail?.mudou !== false) {
+    sequenciaClique += 1;
+    definirModo(false);
+  }
   void carregarAlterados(cidadeAtualId);
 });

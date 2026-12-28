@@ -1,4 +1,5 @@
 import { mapa } from './mapa.js';
+import { registrarModoMapa } from './modos-mapa.js';
 
 const btnModoRota = document.querySelector('#btn-modo-rota');
 const statusRota = document.querySelector('#status-rota');
@@ -8,6 +9,7 @@ const camadaRota = L.layerGroup().addTo(mapa);
 let cidadeAtualId = null;
 let modoRota = false;
 let pontoOrigem = null;
+let sequenciaBusca = 0;
 
 function mostrarStatus(mensagem) {
   if (statusRota) statusRota.textContent = mensagem;
@@ -25,7 +27,7 @@ function limparRota() {
   pontoOrigem = null;
 }
 
-function definirModoRota(ativo) {
+function atualizarModoRota(ativo) {
   modoRota = ativo;
   if (btnModoRota) {
     btnModoRota.textContent = ativo ? 'Modo Rota: ligado' : 'Modo Rota: desligado';
@@ -43,10 +45,17 @@ function definirModoRota(ativo) {
   }
 }
 
+const controlarModoRota = registrarModoMapa('rota', atualizarModoRota);
+const definirModoRota = (ativo) => controlarModoRota(ativo);
+
 document.addEventListener('cidadeSelecionada', (evento) => {
   cidadeAtualId = evento.detail?.id ?? null;
-  limparRota();
-  if (modoRota) mostrarStatus('Clique no mapa para escolher a origem.');
+  if (evento.detail?.mudou !== false) {
+    sequenciaBusca += 1;
+    definirModoRota(false);
+    limparRota();
+    mostrarStatus('');
+  }
 });
 
 if (tipoLocalSelect) {
@@ -83,6 +92,8 @@ mapa.on('click', async (evento) => {
 
   const de = pontoOrigem;
   const para = ponto;
+  const cidadeId = cidadeAtualId;
+  const sequencia = ++sequenciaBusca;
   pontoOrigem = null;
   L.circleMarker([para.lat, para.lon], { radius: 6, color: '#b91c1c', fillOpacity: 1 }).addTo(camadaRota);
   mostrarStatus('Calculando rota...');
@@ -94,6 +105,7 @@ mapa.on('click', async (evento) => {
       body: JSON.stringify({ de, para }),
     });
     const dados = await resposta.json().catch(() => null);
+    if (cidadeId !== cidadeAtualId || sequencia !== sequenciaBusca) return;
     if (!resposta.ok) {
       mostrarStatus(dados?.erro || 'Não foi possível calcular a rota.');
       return;

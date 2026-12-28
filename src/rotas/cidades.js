@@ -58,6 +58,52 @@ export function criarRotasCidades(dbOuGetter, consultarOverpassFn = consultarOve
     }
   });
 
+  router.patch('/cidades/:id', (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ erro: 'ID de cidade inválido.' });
+    const nome = typeof req.body?.nome === 'string' ? req.body.nome.trim() : '';
+    if (!nome) return res.status(400).json({ erro: 'Informe o nome da cidade.' });
+    const db = obterDb();
+    const atual = db.prepare('SELECT id FROM cidade WHERE id = ?').get(id);
+    if (!atual) return res.status(404).json({ erro: 'Cidade não encontrada.' });
+    try {
+      db.prepare('UPDATE cidade SET nome = ? WHERE id = ?').run(nome, id);
+    } catch (falha) {
+      if (String(falha?.message).includes('UNIQUE')) return res.status(409).json({ erro: 'Cidade já cadastrada.' });
+      throw falha;
+    }
+    return res.json(db.prepare(
+      'SELECT id, nome, lat, lon, sul, oeste, norte, leste, importada_em FROM cidade WHERE id = ?',
+    ).get(id));
+  });
+
+  router.delete('/cidades/:id', (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ erro: 'ID de cidade inválido.' });
+    const db = obterDb();
+    if (!db.prepare('SELECT id FROM cidade WHERE id = ?').get(id)) {
+      return res.status(404).json({ erro: 'Cidade não encontrada.' });
+    }
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const ativa = db.prepare(
+        `SELECT 1 AS existe FROM ocorrencia
+         WHERE cidade_id = ? AND estado IN ('despachada', 'no_local', 'em_transporte') LIMIT 1`,
+      ).get(id);
+      if (ativa) throw Object.assign(new Error('Cidade tem ocorrência em atendimento.'), { status: 409 });
+      db.prepare('DELETE FROM atendimento WHERE ocorrencia_id IN (SELECT id FROM ocorrencia WHERE cidade_id = ?)')
+        .run(id);
+      db.prepare('DELETE FROM cidade WHERE id = ?').run(id);
+      db.exec('COMMIT');
+    } catch (falha) {
+      db.exec('ROLLBACK');
+      if (falha?.status) return res.status(falha.status).json({ erro: falha.message });
+      throw falha;
+    }
+    invalidarGrafo(db, id);
+    return res.status(204).end();
+  });
+
   router.post('/cidades/:id/importar', async (req, res) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) {

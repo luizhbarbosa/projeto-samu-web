@@ -52,5 +52,21 @@ export function criarRotasAmbulancias(dbOuGetter) {
     return res.status(201).json(ambulancia);
   });
 
+  router.delete('/ambulancias/:id', (req, res) => {
+    const id = inteiroPositivo(req.params.id);
+    if (!id) return res.status(400).json({ erro: 'ID de ambulância inválido.' });
+    const db = obterDb();
+    const ambulancia = db.prepare('SELECT id, estado FROM ambulancia WHERE id = ?').get(id);
+    if (!ambulancia) return res.status(404).json({ erro: 'Ambulância não encontrada.' });
+    if (ambulancia.estado !== 'disponivel') {
+      return res.status(409).json({ erro: 'Ambulância precisa estar disponível para ser removida.' });
+    }
+    if (db.prepare('SELECT 1 AS existe FROM atendimento WHERE ambulancia_id = ? LIMIT 1').get(id)) {
+      return res.status(409).json({ erro: 'Ambulância está ligada a um atendimento.' });
+    }
+    db.prepare('DELETE FROM ambulancia WHERE id = ?').run(id);
+    return res.status(204).end();
+  });
+
   return router;
 }

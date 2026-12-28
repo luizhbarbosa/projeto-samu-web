@@ -5,6 +5,9 @@ const camadaAmbulancias = L.layerGroup().addTo(mapa);
 const marcadores = new Map();
 const atendimentosCancelados = new Set();
 const animacoesAtivas = new Map();
+const todasAnimacoes = new Set();
+let cicloCidade = 0;
+let cidadeAtualId = null;
 const icone = L.divIcon({
   className: 'icone-mapa icone-ambulancia icone-amb-atendendo',
   html: 'A',
@@ -33,6 +36,7 @@ export function animarRota(ambulanciaId, pontos, segundos, atendimentoId = null,
   if (!Array.isArray(pontos) || pontos.length === 0) return Promise.resolve(true);
   return new Promise((resolve) => {
     const estado = { pontos, segundos, inicio: performance.now(), cancelada: false, pausada: false, quadros: 0, resolver: resolve };
+    todasAnimacoes.add(estado);
     const id = atendimentoId === null ? null : Number(atendimentoId);
     if (id !== null) animacoesAtivas.set(id, estado);
     marcador(ambulanciaId, pontos[0]);
@@ -47,6 +51,7 @@ export function animarRota(ambulanciaId, pontos, segundos, atendimentoId = null,
       if (estado.cancelada || (id !== null && atendimentosCancelados.has(id))) {
         cancelAnimationFrame(estado.quadros);
         if (id !== null && animacoesAtivas.get(id) === estado) animacoesAtivas.delete(id);
+        todasAnimacoes.delete(estado);
         resolve(false);
         return;
       }
@@ -58,6 +63,7 @@ export function animarRota(ambulanciaId, pontos, segundos, atendimentoId = null,
         marcador(ambulanciaId, pontosAtuais[0]);
         cancelAnimationFrame(estado.quadros);
         if (id !== null && animacoesAtivas.get(id) === estado) animacoesAtivas.delete(id);
+        todasAnimacoes.delete(estado);
         resolve(true);
         return;
       }
@@ -74,6 +80,7 @@ export function animarRota(ambulanciaId, pontos, segundos, atendimentoId = null,
       if (progresso >= 1) {
         cancelAnimationFrame(estado.quadros);
         if (id !== null && animacoesAtivas.get(id) === estado) animacoesAtivas.delete(id);
+        todasAnimacoes.delete(estado);
         resolve(true);
       }
     }
@@ -102,6 +109,7 @@ export function animarRota(ambulanciaId, pontos, segundos, atendimentoId = null,
 }
 
 export async function recalcularAnimacoesAtivas() {
+  const ciclo = cicloCidade;
   for (const [id, estado] of [...animacoesAtivas]) {
     if (!estado.contexto || estado.cancelada) continue;
     try {
@@ -120,6 +128,7 @@ export async function recalcularAnimacoesAtivas() {
         });
       }
       const dados = await resposta.json().catch(() => null);
+      if (ciclo !== cicloCidade || estado.cancelada || animacoesAtivas.get(id) !== estado) return;
       if (!resposta.ok) {
         estado.pausada = true;
         cancelAnimationFrame(estado.quadros);
@@ -129,6 +138,7 @@ export async function recalcularAnimacoesAtivas() {
       const novaRota = dados.rota || (dados.pontos || []).map((ponto, indice) => ({ id: dados.nos?.[indice], ...ponto }));
       estado.trocarRota(novaRota, dados.segundos);
     } catch {
+      if (ciclo !== cicloCidade || estado.cancelada) return;
       estado.pausada = true;
       cancelAnimationFrame(estado.quadros);
       estado.contexto.aoFalhar?.('Não foi possível recalcular a rota.');
@@ -145,6 +155,7 @@ export function cancelarAnimacaoAtendimento(atendimentoId) {
       estado.cancelada = true;
       cancelAnimationFrame(estado.quadros);
       animacoesAtivas.delete(id);
+      todasAnimacoes.delete(estado);
       estado.resolver(false);
     }
   }
@@ -157,6 +168,20 @@ async function avancar(atendimentoId) {
   return dados;
 }
 
+async function liberarAmbulancia(ambulanciaId, atendimentoId, aoAtualizar) {
+  const ciclo = cicloCidade;
+  const resposta = await fetch(`/api/ambulancias/${ambulanciaId}/chegou`, { method: 'POST' });
+  const corpo = await resposta.json().catch(() => null);
+  if (!resposta.ok) throw new Error(corpo?.erro || 'Não foi possível liberar a ambulância.');
+  if (ciclo !== cicloCidade) return null;
+  marcador(ambulanciaId, { lat: corpo.lat, lon: corpo.lon });
+  document.dispatchEvent(new CustomEvent('ambulanciasAtualizadas'));
+  if (corpo.despacho) {
+    await iniciarAnimacaoAtendimento(corpo.despacho, aoAtualizar);
+  }
+  return corpo;
+}
+
 async function finalizarRetorno(dados, atendimentoId, aoAtualizar) {
   const terminou = await animarRota(dados.ambulancia_id, dados.rota_retorno, dados.seg_retorno, atendimentoId, {
     retorno: true,
@@ -165,42 +190,88 @@ async function finalizarRetorno(dados, atendimentoId, aoAtualizar) {
     aoFalhar: (mensagem) => aoAtualizar('erro', mensagem),
   });
   if (!terminou) return;
-  const resposta = await fetch(`/api/ambulancias/${dados.ambulancia_id}/chegou`, { method: 'POST' });
-  const corpo = await resposta.json().catch(() => null);
-  if (!resposta.ok) throw new Error(corpo?.erro || 'Não foi possível liberar a ambulância.');
-  marcador(dados.ambulancia_id, { lat: corpo.lat, lon: corpo.lon });
-  document.dispatchEvent(new CustomEvent('ambulanciasAtualizadas'));
-  return corpo;
+  return liberarAmbulancia(dados.ambulancia_id, atendimentoId, aoAtualizar);
 }
 
 export async function continuarAtendimento(atendimentoId, aoAtualizar = () => {}) {
+  const ciclo = cicloCidade;
+  atendimentosCancelados.delete(Number(atendimentoId));
   const transporte = await avancar(atendimentoId);
+  if (ciclo !== cicloCidade) return;
   aoAtualizar(transporte.estado);
   if (transporte.estado !== 'em_transporte') throw new Error('Estado inesperado ao iniciar o transporte.');
   const terminouTransporte = await animarRota(transporte.ambulancia_id, transporte.rota, transporte.segundos, atendimentoId, {
     aoFalhar: (mensagem) => aoAtualizar('erro', mensagem),
   });
-  if (!terminouTransporte) return;
+  if (!terminouTransporte || ciclo !== cicloCidade) return;
   const concluido = await avancar(atendimentoId);
+  if (ciclo !== cicloCidade) return;
   aoAtualizar(concluido.estado);
   if (concluido.estado !== 'concluida') throw new Error('Estado inesperado ao concluir o transporte.');
-  await finalizarRetorno(concluido, atendimentoId, aoAtualizar);
-  aoAtualizar('disponivel');
+  const liberacao = await finalizarRetorno(concluido, atendimentoId, aoAtualizar);
+  if (!liberacao?.despacho) aoAtualizar('disponivel');
 }
 
+export { liberarAmbulancia };
+
 export async function iniciarAnimacaoAtendimento(despacho, aoAtualizar = () => {}) {
+  const ciclo = cicloCidade;
   atendimentosCancelados.delete(Number(despacho.atendimento_id));
   const terminouIda = await animarRota(despacho.ambulancia_id, despacho.rota_ida, despacho.seg_ida, despacho.atendimento_id, {
     aoFalhar: (mensagem) => aoAtualizar('erro', mensagem),
   });
-  if (!terminouIda) return;
+  if (!terminouIda || ciclo !== cicloCidade) return;
   const chegada = await avancar(despacho.atendimento_id);
+  if (ciclo !== cicloCidade) return;
   aoAtualizar(chegada.estado);
   if (chegada.estado !== 'no_local') throw new Error('Estado inesperado ao chegar à ocorrência.');
   await continuarAtendimento(despacho.atendimento_id, aoAtualizar);
 }
 
-document.addEventListener('cidadeSelecionada', () => {
+export async function retomarAtendimentos(atendimentos, aoAtualizar = () => {}) {
+  const ciclo = cicloCidade;
+  for (const atendimento of atendimentos) {
+    if (ciclo !== cicloCidade) return;
+    const atualizar = (...args) => {
+      if (ciclo === cicloCidade) aoAtualizar(...args);
+    };
+    try {
+      if (atendimento.estado === 'despachada') {
+        await iniciarAnimacaoAtendimento(atendimento, atualizar);
+      } else if (atendimento.estado === 'no_local') {
+        await continuarAtendimento(atendimento.atendimento_id, atualizar);
+      } else if (atendimento.estado === 'em_transporte' && atendimento.rota_hospital) {
+        const terminou = await animarRota(
+          atendimento.ambulancia_id,
+          atendimento.rota_hospital,
+          atendimento.seg_hospital,
+          atendimento.atendimento_id,
+          { aoFalhar: (mensagem) => atualizar('erro', mensagem) },
+        );
+        if (!terminou || ciclo !== cicloCidade) return;
+        const concluido = await avancar(atendimento.atendimento_id);
+        if (ciclo !== cicloCidade) return;
+        atualizar(concluido.estado);
+        await finalizarRetorno(concluido, atendimento.atendimento_id, atualizar);
+      }
+    } catch (falha) {
+      if (ciclo === cicloCidade) atualizar('erro', falha.message || 'Não foi possível retomar o atendimento.');
+    }
+  }
+}
+
+document.addEventListener('cidadeSelecionada', (evento) => {
+  const proximoId = evento.detail?.id ?? null;
+  if (String(proximoId ?? '') === String(cidadeAtualId ?? '')) return;
+  cidadeAtualId = proximoId;
+  cicloCidade += 1;
+  for (const estado of todasAnimacoes) {
+    estado.cancelada = true;
+    cancelAnimationFrame(estado.quadros);
+    estado.resolver(false);
+  }
+  animacoesAtivas.clear();
+  todasAnimacoes.clear();
   camadaRotas.clearLayers();
   camadaAmbulancias.clearLayers();
   marcadores.clear();

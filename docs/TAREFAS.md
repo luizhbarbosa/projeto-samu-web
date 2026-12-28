@@ -19,11 +19,11 @@
 - [x] T17 Vagas
 - [x] T18 Estado das vias
 - [x] T19 Recalcular rota
-- [ ] T20 Fila de ocorrências
-- [ ] T21 Editar e remover
-- [ ] T22 Troca de cidade
-- [ ] T23 Teste com duas cidades
-- [ ] T24 Cobertura
+- [x] T20 Fila de ocorrências
+- [x] T21 Editar e remover
+- [x] T22 Troca de cidade
+- [x] T23 Teste com duas cidades
+- [x] T24 Cobertura
 - [ ] T25 Histórico
 - [ ] T26 Desempenho e aviso
 - [ ] T27 Revisão e README

@@ -8,7 +8,7 @@ bloqueio e congestionamento com recálculo; fila por urgência; cobertura; hist�
 Atendimento real; trânsito ou GPS em tempo real; app nativo; login e perfis; dados reais de pacientes.
 
 ## Pronto quando
-- [ ] Uma cidade nova vai do nome à chegada ao hospital sem editar código.
-- [ ] Hospital recém-cadastrado, com vaga, pode ser escolhido.
-- [ ] Via bloqueada nunca aparece na rota.
-- [ ] `npm run check` passa em uma instalação limpa.
+- [x] Uma cidade nova vai do nome à chegada ao hospital sem editar código (`test/importar.test.js`, `test/fluxo.test.js`).
+- [x] Hospital recém-cadastrado, com vaga, pode ser escolhido (`test/despacho.test.js`).
+- [x] Via bloqueada nunca aparece na rota (`test/grafo.test.js`, `test/recalculo.test.js`).
+- [x] `npm run check` passa em uma instalação limpa (`npm ci`, `npm run check`).

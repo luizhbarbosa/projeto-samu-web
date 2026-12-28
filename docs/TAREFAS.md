@@ -24,9 +24,9 @@
 - [x] T22 Troca de cidade
 - [x] T23 Teste com duas cidades
 - [x] T24 Cobertura
-- [ ] T25 Histórico
-- [ ] T26 Desempenho e aviso
-- [ ] T27 Revisão e README
+- [x] T25 Histórico
+- [x] T26 Desempenho e aviso
+- [x] T27 Revisão e README
 # SAMU Rotas: tarefas detalhadas
 
 # T03: Buscar cidade
